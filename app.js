@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-24.26";
+const APP_BUILD_ID="2026-11-30.27";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -37,6 +37,7 @@ function setAuthMode(mode){authMode=mode;$("#signup-button").hidden=mode!=="sign
 let pendingFamilyInvite=new URLSearchParams(window.location.search).get("familyInvite");
 let inviteAcceptanceInProgress=false,acceptedFamilyInviteToken=null;
 let visibleDishes=[];
+let weekAvailableDishes=[];
 let dishQuickCategory="Alle";
 function showMessage(message){if(messageEl)messageEl.textContent=message;}
 function showFamilyMessage(message){const familyMessage=$("#family-message");if(familyMessage)familyMessage.textContent=message;showMessage(message);}
@@ -94,17 +95,25 @@ function renderDishes(dishes){
   $("#dish-help").textContent=currentFamilyId?"Gerichte werden direkt in eurer gemeinsamen Familiensammlung gespeichert.":"Zum dauerhaften Hinzufügen und Bearbeiten bitte anmelden.";
 }
 function showStarterDishes(){renderDishes(starterDishes);dishSection.scrollIntoView({behavior:"smooth",block:"start"});}
+function getWeekDishes(){
+  return weekAvailableDishes.length?weekAvailableDishes:(visibleDishes.length?visibleDishes:starterDishes);
+}
+async function loadWeekDishes(){
+  if(!supabaseClient){weekAvailableDishes=[...starterDishes];return weekAvailableDishes;}
+  const requests=[supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url").eq("is_published",true).order("title")];
+  if(currentFamilyId)requests.push(supabaseClient.from("dishes").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions").eq("family_id",currentFamilyId).order("title"));
+  const results=await Promise.all(requests),catalogResult=results[0],familyResult=results[1];
+  if(catalogResult.error)throw new Error("Der gemeinsame Rezeptkatalog konnte nicht geladen werden: "+catalogResult.error.message);
+  if(familyResult?.error)throw new Error("Eigene Gerichte konnten nicht geladen werden: "+familyResult.error.message);
+  const familyDishes=(familyResult?.data||[]).map(dish=>{const starter=starterDishes.find(item=>item.title===dish.title);return {...starter,...dish,is_catalog:false,instructions:dish.instructions||starter?.instructions||null};});
+  const catalogDishes=(catalogResult.data||[]).map(dish=>({...dish,is_catalog:true,image:dish.image_url||null}));
+  weekAvailableDishes=uniqueWeekDishes([...familyDishes,...catalogDishes,...starterDishes]);
+  return weekAvailableDishes;
+}
 async function loadDishes(){
   if(!currentFamilyId)return;
-  const [familyResult,catalogResult]=await Promise.all([
-    supabaseClient.from("dishes").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions").eq("family_id",currentFamilyId).order("title"),
-    supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url").eq("is_published",true).order("title")
-  ]);
-  if(familyResult.error){showMessage("Eigene Gerichte konnten nicht geladen werden: "+familyResult.error.message);return;}
-  if(catalogResult.error){showMessage("Der gemeinsame Rezeptkatalog konnte nicht geladen werden: "+catalogResult.error.message);return;}
-  const familyDishes=(familyResult.data||[]).map(dish=>{const starter=starterDishes.find(item=>item.title===dish.title);return {...starter,...dish,is_catalog:false,instructions:dish.instructions||starter?.instructions||null};});
-  const catalogDishes=(catalogResult.data||[]).map(dish=>({...dish,is_catalog:true,image:dish.image_url||null}));
-  renderDishes([...familyDishes,...catalogDishes]);
+  try{renderDishes(await loadWeekDishes());}
+  catch(error){showMessage(error.message||"Gerichte konnten nicht geladen werden.");}
 }
 if(showButton)showButton.addEventListener("click",async()=>{
   setQuickNavActive("dishes");
@@ -160,7 +169,7 @@ dishForm.addEventListener("submit",async event=>{
 function setSession(session){
   currentUser=session?.user||null;
   if(currentUser){authForm.hidden=true;signedIn.hidden=false;$("#account-actions").hidden=true;$("#user-label").textContent=currentUser.email||"Angemeldet";statusEl.innerHTML="<i></i> Konto verbunden";authPanel.hidden=true;}
-  else{authForm.hidden=false;signedIn.hidden=true;$("#account-actions").hidden=false;statusEl.innerHTML="<i></i> Nicht angemeldet";currentFamilyId=null;visibleDishes=[];dishSection.hidden=true;$("#add-dish-button").hidden=true;if(typeof renderWeekPlan==="function"){currentWeekMeals=[];renderWeekPlan();}}
+  else{authForm.hidden=false;signedIn.hidden=true;$("#account-actions").hidden=false;statusEl.innerHTML="<i></i> Nicht angemeldet";currentFamilyId=null;visibleDishes=[];weekAvailableDishes=[];dishSection.hidden=true;$("#add-dish-button").hidden=true;if(typeof renderWeekPlan==="function"){currentWeekMeals=[];renderWeekPlan();}}
 }
 async function loadFamilyInfo(){
   if(!currentFamilyId||!currentUser)return;
@@ -265,7 +274,7 @@ function renderWeekPlan(){
   $("#week-label").textContent=format(first)+" – "+format(last);
   $("#week-day-range").textContent=weekDayCount===7?"Montag bis Sonntag":"Montag bis Freitag";
   $("#week-grid").classList.toggle("week-grid-seven",weekDayCount===7);
-  const dishes=visibleDishes.length?visibleDishes:starterDishes;
+  const dishes=getWeekDishes();
   $("#week-grid").innerHTML=dates.map(day=>{
     const meal=currentWeekMeals.find(item=>item.planned_for===day.iso);
     const savedDish=findMealDish(meal,dishes);
@@ -309,7 +318,7 @@ function renderRecipeDialog(dish,servings){
   $("#recipe-panel").hidden=false;
 }
 function openRecipeForTitle(title,servings){
-  const dishes=visibleDishes.length?visibleDishes:starterDishes;
+  const dishes=getWeekDishes();
   const dish=dishes.find(item=>item.title===title)||starterDishes.find(item=>item.title===title);
   if(dish)renderRecipeDialog(dish,servings);
 }
@@ -375,21 +384,21 @@ $("#week-grid").addEventListener("input",event=>{
   if(!results)return;
   const term=search.value.trim().toLocaleLowerCase("de-DE");
   if(!term){results.innerHTML='<p class="week-search-hint">Tippe einen Gerichtenamen ein.</p>';return;}
-  const dishes=uniqueWeekDishes(visibleDishes.length?visibleDishes:starterDishes);
+  const dishes=uniqueWeekDishes(getWeekDishes());
   const matches=dishes.filter(dish=>String(dish.title||"").toLocaleLowerCase("de-DE").includes(term)).slice(0,12);
   results.innerHTML=matches.length?matches.map(dish=>'<button type="button" class="week-dish-result" data-week-dish-value="'+escapeHtml(getDishOptionValue(dish))+'" data-date="'+search.dataset.date+'">'+escapeHtml(dish.title)+'<span>Auswählen →</span></button>').join(""):'<p class="week-search-empty">Keine passenden Gerichte gefunden.</p>';
 });
 $("#week-grid").addEventListener("click",event=>{
   const result=event.target.closest(".week-dish-result");
   if(!result)return;
-  const dishes=visibleDishes.length?visibleDishes:starterDishes;
+  const dishes=getWeekDishes();
   const dish=dishes.find(item=>getDishOptionValue(item)===result.dataset.weekDishValue);
   if(dish)applyWeekDishSelection(result.dataset.date,dish);
 });
 $("#week-grid").addEventListener("change",event=>{
   const select=event.target.closest(".week-dish-select");
   if(select){
-    const dishes=visibleDishes.length?visibleDishes:starterDishes;
+    const dishes=getWeekDishes();
     const dish=dishes.find(item=>getDishOptionValue(item)===select.value)||null;
     applyWeekDishSelection(select.dataset.date,dish);
     const searchField=select.closest(".week-day")?.querySelector(".week-dish-search");
@@ -400,22 +409,137 @@ $("#week-grid").addEventListener("change",event=>{
   if(!control)return;
   const day=getWeekDates().find(item=>item.iso===control.dataset.date);
   if(!day)return;
-  const dishes=visibleDishes.length?visibleDishes:starterDishes;
+  const dishes=getWeekDishes();
   const dish=dishes.find(item=>getDishOptionValue(item)===weekDraftSelections[day.iso])||null;
   renderWeekIngredients(day,dish,control.value||3);
   renderShoppingList(false);
 });
 async function loadWeekPlan(){
   if(!currentFamilyId){currentWeekMeals=[];renderWeekPlan();return;}
+  if(!weekAvailableDishes.length)await loadWeekDishes();
   const dates=getWeekDates(7);
   const {data,error}=await supabaseClient.from("weekly_meals").select("id,dish_id,catalog_recipe_id,planned_for,servings").eq("family_id",currentFamilyId).eq("meal_slot","dinner").gte("planned_for",dates[0].iso).lte("planned_for",dates[6].iso);
   if(error){$("#week-message").textContent="Wochenplan konnte nicht geladen werden: "+error.message;return;}
   currentWeekMeals=data||[];renderWeekPlan();
 }
+const PANTRY_INGREDIENT_PATTERN=/\b(?:mehl|öl|olivenöl|sonnenblumenöl|salz|pfeffer|zucker|paprikapulver|currypulver|oregano|basilikum|thymian|muskat|zimt|essig|brühe|gemüsebrühe|wasser|hefeflocken)\b/i;
+const MAIN_INGREDIENT_PATTERN=/\b(?:hackfleisch|rinderhack|hähnchen|haehnchen|huhn|puten|schwein|schnitzel|rindfleisch|gulasch|wurst|bratwurst|würstchen|speck|schinken|lachs|fisch|thunfisch|kabeljau|forelle|garnelen|tofu|halloumi|feta|mozzarella|eier|ei)\b/i;
+function cleanIngredientName(line){return parseShoppingIngredient(line,1).name.trim();}
+function ingredientImportance(ingredient,dish){
+  const value=normalizeOfferText(ingredient),title=normalizeOfferText(dish.title);
+  if(PANTRY_INGREDIENT_PATTERN.test(value))return "pantry";
+  if(MAIN_INGREDIENT_PATTERN.test(value))return "main";
+  if(/kartoffel/.test(value)&&/kartoffel|gratin|wedges|pommes|eintopf|bauernomelett/.test(title))return "main";
+  if(/(?:reis|nudel|spaghetti|penne|gnocchi|lasagneplatten|tortilla)/.test(value)&&/(?:reis|nudel|pasta|spaghetti|penne|gnocchi|lasagne|wrap|tortilla|bowl)/.test(title))return "main";
+  if(/(?:käse|kaese|sahne|kokosmilch|joghurt|quark)/.test(value)&&/(?:käse|kaese|feta|carbonara|käsesuppe|kaesesuppe)/.test(title))return "main";
+  return "complement";
+}
+function dishIngredientRecords(dish){
+  return (Array.isArray(dish.ingredients)?dish.ingredients:[]).map(line=>({line,name:cleanIngredientName(line)})).filter(item=>item.name);
+}
+function getRecipeOfferQueries(dishes){
+  const frequency=new Map();
+  dishes.forEach(dish=>dishIngredientRecords(dish).forEach(item=>{
+    const category=ingredientImportance(item.name,dish);if(category==="pantry")return;
+    const key=normalizeOfferKey(item.name);if(!key)return;
+    const current=frequency.get(key)||{name:item.name,weight:0,count:0};
+    current.weight+=category==="main"?3:1;current.count++;frequency.set(key,current);
+  }));
+  return [...frequency.values()].sort((a,b)=>b.weight-a.weight||b.count-a.count||a.name.localeCompare(b.name,"de")).slice(0,8).map(item=>item.name);
+}
+function offerReliability(candidate){
+  const regionality=String(candidate.regionality||"");
+  if(regionality==="not_confirmed_for_neuruppin")return 0.3;
+  if(regionality.includes("not_independently_verified"))return 0.8;
+  if(regionality.includes("regional_page"))return 0.85;
+  if(candidate.sourceScope==="local_store")return 1;
+  if(candidate.sourceScope==="regional_prospect")return 0.8;
+  return 0.65;
+}
+function scoreDishAgainstOffers(dish,candidates){
+  const ingredients=dishIngredientRecords(dish);
+  if(!ingredients.length)return {score:0,matched:[],mainMatched:[],markets:[],marketScore:0};
+  const matches=findOfferMatches(ingredients.map(item=>item.name),candidates);
+  const ingredientScores=ingredients.map(item=>{
+    const category=ingredientImportance(item.name,dish);
+    const matching=matches.filter(match=>(match.matchedIngredients||[]).some(name=>normalizeOfferKey(name)===normalizeOfferKey(item.name)));
+    const byMarket=new Map();
+    matching.forEach(match=>{const market=match.sourceName||match.sourceId||"Angebotsquelle";byMarket.set(market,Math.max(byMarket.get(market)||0,offerReliability(match)));});
+    return {...item,category,byMarket,matched:byMarket.size>0};
+  });
+  const markets=[...new Set(ingredientScores.flatMap(item=>[...item.byMarket.keys()]))];
+  const marketSets=markets.map(name=>[name]);
+  for(let i=0;i<markets.length;i++)for(let j=i+1;j<markets.length;j++)marketSets.push([markets[i],markets[j]]);
+  const coverageFor=set=>{
+    const groups={main:[],complement:[],pantry:[]};
+    ingredientScores.forEach(item=>groups[item.category].push(set.reduce((best,market)=>Math.max(best,item.byMarket.get(market)||0),0)));
+    const weights={main:0.6,complement:0.3,pantry:0.1};let total=0,weightTotal=0;
+    Object.keys(groups).forEach(category=>{if(!groups[category].length)return;const coverage=groups[category].reduce((sum,value)=>sum+value,0)/groups[category].length;total+=coverage*weights[category];weightTotal+=weights[category];});
+    return weightTotal?total/weightTotal:0;
+  };
+  const ranked=marketSets.map(set=>({set,score:coverageFor(set)})).sort((a,b)=>b.score-a.score||a.set.length-b.set.length);
+  const best=ranked[0]||{set:[],score:0};
+  return {score:Math.round(best.score*100),matched:ingredientScores.filter(item=>item.matched).map(item=>item.name),mainMatched:ingredientScores.filter(item=>item.category==="main"&&item.matched).map(item=>item.name),markets:best.set,offerCount:matches.length};
+}
+function selectWeeklyDishes(dishes,offerScores,count){
+  const pool=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
+  const used=new Set(),usedCategories=new Map(),usedMain=new Map(),selected=[];
+  for(let day=0;day<count;day++){
+    const ranked=pool.filter(dish=>!used.has(getDishOptionValue(dish))).map(dish=>{
+      const score=offerScores.get(getDishOptionValue(dish))||{score:0,mainMatched:[],markets:[]};
+      const category=dish.category||"Sonstiges",mainKey=score.mainMatched[0]||category;
+      return {dish,score,total:score.score-(usedCategories.get(category)||0)*5-(usedMain.get(mainKey)||0)*7};
+    }).sort((a,b)=>b.total-a.total||((Number(a.dish.prep_minutes)||0)-(Number(b.dish.prep_minutes)||0))||a.dish.title.localeCompare(b.dish.title,"de"));
+    if(!ranked.length)break;
+    const choice=ranked[0];selected.push({...choice,dayIndex:day});used.add(getDishOptionValue(choice.dish));
+    const category=choice.dish.category||"Sonstiges",mainKey=choice.score.mainMatched[0]||category;
+    usedCategories.set(category,(usedCategories.get(category)||0)+1);usedMain.set(mainKey,(usedMain.get(mainKey)||0)+1);
+  }
+  return selected;
+}
+let weekSuggestions=[];
+async function generateWeeklySuggestions(){
+  const button=$("#generate-week-suggestions"),message=$("#week-message"),results=$("#week-suggestion-results");
+  if(!supabaseClient){message.textContent="Der Angebotsdienst ist nicht erreichbar. Bitte Seite neu laden.";return;}
+  button.disabled=true;results.innerHTML="";
+  try{
+    message.textContent="Rezeptsammlung wird geladen …";
+    const dishes=await loadWeekDishes();
+    const eligible=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
+    if(eligible.length<weekDayCount)throw new Error("Es gibt noch nicht genügend passende Rezepte mit Zutaten und höchstens 20 Minuten Vorbereitungszeit.");
+    const zip=$("#offer-search-zip")?.value.trim()||"16816";
+    if(!/^\d{5}$/.test(zip))throw new Error("Bitte eine gültige fünfstellige Postleitzahl eingeben.");
+    const queries=getRecipeOfferQueries(eligible);
+    message.textContent="Angebote für wichtige Zutaten werden geprüft …";
+    const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
+    if(error)throw error;
+    const sources=Array.isArray(data?.results)?data.results:[];
+    const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name)||candidate.publisherName||source.name||source.id,sourceScope:source.scope,sourceReachable:source.reachable})));
+    const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
+    weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount);
+    if(weekSuggestions.length<weekDayCount)throw new Error("Es konnten nicht genügend unterschiedliche Gerichte vorgeschlagen werden.");
+    results.innerHTML='<div class="week-suggestion-heading"><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
+      const score=item.score.score,main=item.score.mainMatched.length?item.score.mainMatched.join(", "):"Noch kein passender Hauptzutaten-Treffer",market=item.score.markets.length?item.score.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
+      return '<article class="week-suggestion-card"><div class="week-suggestion-card-main"><span class="week-suggestion-day">'+getWeekDates()[item.dayIndex].name+'</span><strong>'+escapeHtml(item.dish.title)+'</strong><small>'+escapeHtml(item.dish.category||"Familiengericht")+' · '+(Number(item.dish.prep_minutes)||0)+' Min. Vorbereitung · '+(Number(item.dish.cook_minutes)||0)+' Min. Garzeit</small><p><b>'+score+' % Angebots-Passung</b> · Hauptzutaten: '+escapeHtml(main)+'</p><small>Passende Märkte: '+escapeHtml(market)+'</small></div><span class="week-suggestion-score">'+score+' %</span></article>';
+    }).join("")+'</div><p class="week-suggestion-footnote">Angebotsfunde sind Vorschläge aus Prospektquellen; regionale Verfügbarkeit bitte vor dem Einkauf prüfen. Die Vorschläge werden erst nach deiner Übernahme eingesetzt und erst mit „Wochenplan speichern“ dauerhaft gespeichert.</p><button type="button" class="button button-green" id="apply-week-suggestions">Vorschläge in den Wochenplan übernehmen</button>';
+    const reachable=sources.filter(source=>source.reachable).length;
+    message.textContent=weekSuggestions.length+" passende Gerichte vorgeschlagen · "+queries.length+" wichtige Zutaten gesucht · "+reachable+" von "+sources.length+" Quellen erreichbar.";
+  }catch(error){console.error("Wochenvorschläge fehlgeschlagen:",error);message.textContent=error.message||"Die Wochenvorschläge konnten nicht erstellt werden.";}
+  finally{button.disabled=false;}
+}
+$("#generate-week-suggestions").addEventListener("click",generateWeeklySuggestions);
+$("#week-suggestion-results").addEventListener("click",event=>{
+  if(event.target.id!=="apply-week-suggestions")return;
+  weekSuggestions.forEach(item=>{const day=getWeekDates()[item.dayIndex];if(day)applyWeekDishSelection(day.iso,item.dish);});
+  $("#week-suggestion-results").innerHTML='<p class="notice">Die Vorschläge wurden in euren Wochenplan übernommen. Prüft die Gerichte und speichert anschließend den Wochenplan.</p>';
+  $("#week-message").textContent="Vorschläge übernommen – noch nicht dauerhaft gespeichert.";
+});
+
 $("#show-week-plan").addEventListener("click",async()=>{
   setQuickNavActive("week");
   $("#weekly-section").hidden=false;
-  if(currentFamilyId)await loadWeekPlan();else{currentWeekMeals=[];renderWeekPlan();}
+  try{await loadWeekDishes();if(currentFamilyId)await loadWeekPlan();else{currentWeekMeals=[];renderWeekPlan();}}
+  catch(error){$("#week-message").textContent=error.message||"Gerichte konnten nicht geladen werden.";renderWeekPlan();}
   $("#weekly-section").scrollIntoView({behavior:"smooth",block:"start"});
 });
 $("#week-day-count").value=String(weekDayCount);
@@ -430,7 +554,7 @@ $("#save-week-plan").addEventListener("click",async()=>{
     const servings=document.querySelector('.week-servings[data-date="'+day.iso+'"]');
     return {day,dishId:select?.value||"",servings:Math.max(1,Math.min(30,Number(servings?.value)||3))};
   }).filter(item=>item.dishId);
-  const invalid=meals.find(item=>!visibleDishes.some(dish=>getDishOptionValue(dish)===item.dishId));
+  const invalid=meals.find(item=>!getWeekDishes().some(dish=>getDishOptionValue(dish)===item.dishId));
   if(invalid){$("#week-message").textContent="Bitte zuerst anmelden und eure Gerichte laden.";return;}
   const button=$("#save-week-plan");button.disabled=true;$("#week-message").textContent="Speichere Wochenplan …";
   const {error:deleteError}=await supabaseClient.from("weekly_meals").delete().eq("family_id",currentFamilyId).eq("meal_slot","dinner").gte("planned_for",dates[0].iso).lte("planned_for",dates[dates.length-1].iso);
@@ -490,7 +614,7 @@ function saveShoppingChecks(){
 }
 function renderShoppingList(reveal=true,useSavedPlan=false){
   const dates=getWeekDates();
-  const dishes=visibleDishes.length?visibleDishes:starterDishes;
+  const dishes=getWeekDishes();
   const selected=dates.map(day=>{
     if(useSavedPlan&&currentFamilyId){
       const meal=currentWeekMeals.find(item=>item.planned_for===day.iso);
