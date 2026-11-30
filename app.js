@@ -105,7 +105,12 @@ async function loadWeekDishes(){
   if(!supabaseClient){weekAvailableDishes=[...starterDishes];return weekAvailableDishes;}
   const requests=[supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url,source_name,source_author,source_title,source_url,source_year,source_license,source_attribution,license_review_status").eq("is_published",true).order("title")];
   if(currentFamilyId)requests.push(supabaseClient.from("dishes").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions").eq("family_id",currentFamilyId).order("title"));
-  const results=await Promise.all(requests),catalogResult=results[0],familyResult=results[1];
+  let results=await Promise.all(requests);
+  if(results[0].error&&/source_name|source_author|source_title|source_url|source_year|source_license|source_attribution|license_review_status|column/i.test(results[0].error.message||"")){
+    requests[0]=supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url").eq("is_published",true).order("title");
+    results=await Promise.all(requests);
+  }
+  const catalogResult=results[0],familyResult=results[1];
   if(catalogResult.error)throw new Error("Der gemeinsame Rezeptkatalog konnte nicht geladen werden: "+catalogResult.error.message);
   if(familyResult?.error)throw new Error("Eigene Gerichte konnten nicht geladen werden: "+familyResult.error.message);
   const familyDishes=(familyResult?.data||[]).map(dish=>{const starter=starterDishes.find(item=>item.title===dish.title);return {...starter,...dish,is_catalog:false,instructions:dish.instructions||starter?.instructions||null};});
