@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.32";
+const APP_BUILD_ID="2026-11-30.33";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -481,6 +481,40 @@ function scoreDishAgainstOffers(dish,candidates){
   const best=ranked[0]||{set:[],score:0};
   return {score:Math.round(best.score*100),matched:ingredientScores.filter(item=>item.matched).map(item=>item.name),mainMatched:ingredientScores.filter(item=>item.category==="main"&&item.matched).map(item=>item.name),markets:best.set,offerCount:matches.length};
 }
+function scoreWeeklyMarketSet(weeklySelections,candidates){
+  const ingredients=new Map();
+  weeklySelections.forEach(selection=>{
+    dishIngredientRecords(selection.dish).forEach(item=>{
+      const key=normalizeOfferKey(item.name),category=ingredientImportance(item.name,selection.dish);
+      if(!key)return;
+      const current=ingredients.get(key)||{name:item.name,category,byMarket:new Map()};
+      if(category==="main"||(category==="complement"&&current.category==="pantry"))current.category=category;
+      findOfferMatches([item.name],candidates).forEach(match=>{
+        const market=match.sourceName||match.sourceId||"Angebotsquelle";
+        current.byMarket.set(market,Math.max(current.byMarket.get(market)||0,offerReliability(match)));
+      });
+      ingredients.set(key,current);
+    });
+  });
+  const markets=[...new Set([...ingredients.values()].flatMap(item=>[...item.byMarket.keys()]))];
+  const sets=markets.map(name=>[name]);
+  for(let i=0;i<markets.length;i++)for(let j=i+1;j<markets.length;j++)sets.push([markets[i],markets[j]]);
+  const coverage=set=>{
+    const groups={main:[],complement:[],pantry:[]};
+    ingredients.forEach(item=>groups[item.category].push(set.reduce((best,market)=>Math.max(best,item.byMarket.get(market)||0),0)));
+    const weights={main:0.6,complement:0.3,pantry:0.1};let total=0,weightTotal=0;
+    Object.keys(groups).forEach(category=>{
+      if(!groups[category].length)return;
+      total+=(groups[category].reduce((sum,value)=>sum+value,0)/groups[category].length)*weights[category];
+      weightTotal+=weights[category];
+    });
+    return weightTotal?total/weightTotal:0;
+  };
+  const ranked=sets.map(set=>({set,score:coverage(set)})).sort((a,b)=>b.score-a.score||a.set.length-b.set.length);
+  const best=ranked[0]||{set:[],score:0};
+  const covered=[...ingredients.values()].filter(item=>best.set.some(market=>(item.byMarket.get(market)||0)>0));
+  return {markets:best.set,score:Math.round(best.score*100),coveredCount:covered.length,totalCount:ingredients.size,mainCovered:covered.filter(item=>item.category==="main").length};
+}
 function selectWeeklyDishes(dishes,offerScores,count){
   const pool=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
   const used=new Set(),usedCategories=new Map(),usedMain=new Map(),selected=[];
@@ -518,7 +552,9 @@ async function generateWeeklySuggestions(){
     const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
     weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount);
     if(weekSuggestions.length<weekDayCount)throw new Error("Es konnten nicht genügend unterschiedliche Gerichte vorgeschlagen werden.");
-    results.innerHTML='<div class="week-suggestion-heading"><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
+    const weeklyMarketRecommendation=scoreWeeklyMarketSet(weekSuggestions,candidates);
+    const weeklyMarketLabel=weeklyMarketRecommendation.markets.length?weeklyMarketRecommendation.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
+    results.innerHTML='<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.totalCount+' Zutaten mit besonderer Priorität</p></section><div class="week-suggestion-heading><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
       const score=item.score.score,main=item.score.mainMatched.length?item.score.mainMatched.join(", "):"Noch kein passender Hauptzutaten-Treffer",market=item.score.markets.length?item.score.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
       return '<article class="week-suggestion-card"><div class="week-suggestion-card-main"><span class="week-suggestion-day">'+getWeekDates()[item.dayIndex].name+'</span><strong>'+escapeHtml(item.dish.title)+'</strong><small>'+escapeHtml(item.dish.category||"Familiengericht")+' · '+(Number(item.dish.prep_minutes)||0)+' Min. Vorbereitung · '+(Number(item.dish.cook_minutes)||0)+' Min. Garzeit</small><p><b>'+score+' % Angebots-Passung</b> · Hauptzutaten: '+escapeHtml(main)+'</p><small>Passende Märkte: '+escapeHtml(market)+'</small></div><span class="week-suggestion-score">'+score+' %</span></article>';
     }).join("")+'</div><p class="week-suggestion-footnote">Angebotsfunde sind Vorschläge aus Prospektquellen; regionale Verfügbarkeit bitte vor dem Einkauf prüfen. Die Vorschläge werden erst nach deiner Übernahme eingesetzt und erst mit „Wochenplan speichern“ dauerhaft gespeichert.</p><button type="button" class="button button-green" id="apply-week-suggestions">Vorschläge in den Wochenplan übernehmen</button>';
