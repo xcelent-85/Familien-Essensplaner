@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.28";
+const APP_BUILD_ID="2026-11-30.29";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -682,6 +682,14 @@ function offerAliasPhrases(ingredient){
     {test:/\b(?:gehackte tomaten|stuckige tomaten|tomatenstucke)\b/,aliases:["gehackte tomaten","stückige tomaten","tomatenstücke","pizzatomaten","tomaten in stücken","tomaten gehackt"]},
     {test:/\b(?:tomatenmark|tomatenpuree|tomatenkonzentrat|tomatenpaste)\b/,aliases:["tomatenmark","tomatenpüree","tomatenkonzentrat","tomatenpaste"]},
     {test:/\b(?:zwiebel|zwiebeln)\b/,aliases:["zwiebel","zwiebeln","rote zwiebeln","gemüsezwiebel"]},
+    {test:/\b(?:kartoffel|kartoffeln|speisekartoffeln)\b/,aliases:["kartoffeln","kartoffel","speisekartoffeln","festkochende kartoffeln","vorwiegend festkochende kartoffeln"]},
+    {test:/\b(?:hahnchen|huhn|geflugel|pute|putenbrust)\b/,aliases:["hähnchen","hähnchenbrust","hähnchenfilet","hähncheninnenfilet","huhn","geflügel","pute","putenbrust","putenschnitzel"]},
+    {test:/\b(?:lachs|fisch|kabeljau|forelle|thunfisch)\b/,aliases:["lachs","lachsfilet","fischfilet","kabeljau","forelle","thunfisch","seelachs"]},
+    {test:/\b(?:eier|ei|freilandeier|bioeier)\b/,aliases:["eier","freilandeier","bio eier","bodenhaltung eier"]},
+    {test:/\b(?:geriebener kase|kase|gouda|emmentaler|mozzarella|parmesan|feta)\b/,aliases:["geriebener käse","gouda","emmentaler","mozzarella","parmesan","feta","schnittkäse"]},
+    {test:/\b(?:sahne|schlagsahne|kochsahne)\b/,aliases:["sahne","schlagsahne","koch sahne","cremefine"]},
+    {test:/\b(?:reis|basmatireis|langkornreis|parboiledreis)\b/,aliases:["reis","basmati reis","basmatireis","langkornreis","parboiled reis"]},
+    {test:/\b(?:brokkoli|blumenkohl|paprika|zucchini)\b/,aliases:["brokkoli","blumenkohl","paprika","zucchini"]},
   ];
   const group=groups.find(item=>item.test.test(text));
   return group?group.aliases:[String(ingredient||"").trim()];
