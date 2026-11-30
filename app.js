@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.31";
+const APP_BUILD_ID="2026-11-30.32";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -683,7 +683,7 @@ function offerAliasPhrases(ingredient){
     {test:/\b(?:tomatenmark|tomatenpuree|tomatenkonzentrat|tomatenpaste)\b/,aliases:["tomatenmark","tomatenpüree","tomatenkonzentrat","tomatenpaste"]},
     {test:/\b(?:zwiebel|zwiebeln)\b/,aliases:["zwiebel","zwiebeln","rote zwiebeln","gemüsezwiebel"]},
     {test:/\b(?:kartoffel|kartoffeln|speisekartoffeln)\b/,aliases:["kartoffeln","kartoffel","speisekartoffeln","festkochende kartoffeln","vorwiegend festkochende kartoffeln"]},
-    {test:/\b(?:hahnchen|huhn|geflugel|pute|putenbrust)/,aliases:["hähnchen","hähnchenbrust","hähnchenfilet","hähncheninnenfilet","huhn","geflügel","pute","putenbrust","putenschnitzel"]},
+    {test:/\b(?:hahnchen|huhn|geflugel|pute|putenbrust)/,aliases:["hähnchen","hähnchenbrust","hähnchenbrustfilet","hähnchenfilet","hähncheninnenfilet","huhn","geflügel","pute","putenbrust","putenschnitzel"]},
     {test:/\b(?:lachs|fisch|kabeljau|forelle|thunfisch)/,aliases:["lachs","lachsfilet","fischfilet","kabeljau","forelle","thunfisch","seelachs"]},
     {test:/\b(?:eier|ei|freilandeier|bioeier)\b/,aliases:["eier","freilandeier","bio eier","bodenhaltung eier"]},
     {test:/\b(?:geriebener kase|kase|gouda|emmentaler|mozzarella|parmesan|feta)\b/,aliases:["geriebener käse","gouda","emmentaler","mozzarella","parmesan","feta","schnittkäse"]},
