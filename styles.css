@@ -788,3 +788,38 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
 @media (max-width:560px){
   #dishes-section .dish-card{flex:0 0 92% !important;width:92% !important;max-width:92% !important}
 }
+
+
+/* Alpha 0.3 – automatische, angebotsgewichtete Wochenvorschläge */
+.week-auto-suggest{
+  display:flex;align-items:center;justify-content:space-between;gap:18px;
+  margin:16px 0;padding:18px 20px;border:1px solid #dfe5d8;border-radius:16px;
+  background:linear-gradient(135deg,#f5f7f0,#fffaf1)
+}
+.week-auto-suggest strong{display:block;color:#405b43;font-family:Georgia,serif;font-size:18px}
+.week-auto-suggest p{margin:5px 0 0;color:#786b5d;font-size:13px;line-height:1.45}
+.week-auto-suggest .button{flex:0 0 auto}
+.week-suggestion-results{margin:12px 0 18px}
+.week-suggestion-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:12px 0}
+.week-suggestion-heading>div{display:grid;gap:4px}
+.week-suggestion-heading strong{font-family:Georgia,serif;font-size:20px;color:#493b30}
+.week-suggestion-heading span,.week-suggestion-heading small,.week-suggestion-footnote{font-size:12px;color:#827464}
+.week-suggestion-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.week-suggestion-card{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding:14px;border:1px solid #e8dece;border-radius:14px;background:#fffdf8
+}
+.week-suggestion-card-main{display:grid;gap:5px;min-width:0}
+.week-suggestion-day{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#a46645}
+.week-suggestion-card-main>strong{font-family:Georgia,serif;font-size:16px;color:#493b30}
+.week-suggestion-card-main small{font-size:11px;color:#827464;line-height:1.4}
+.week-suggestion-card-main p{margin:3px 0 0;font-size:12px;color:#625345}
+.week-suggestion-score{flex:0 0 auto;padding:6px 9px;border-radius:20px;background:#edf1e8;color:#52684c;font-size:12px;font-weight:800}
+.week-suggestion-footnote{margin:12px 0;line-height:1.5}
+.week-suggestion-results>.button{margin-top:5px}
+@media(max-width:700px){
+  .week-auto-suggest{align-items:stretch;flex-direction:column;padding:15px}
+  .week-auto-suggest .button{width:100%}
+  .week-suggestion-list{grid-template-columns:1fr}
+  .week-suggestion-heading{align-items:flex-start;flex-direction:column}
+}
