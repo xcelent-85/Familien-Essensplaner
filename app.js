@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.35";
+const APP_BUILD_ID="2026-11-30.36";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -79,8 +79,8 @@ function renderDishes(dishes){
     const sourceUrl=/^https:\/\//i.test(dish.source_url||"")?dish.source_url:null;
     const sourceNote=sourceFields.length?'<div class="recipe-source-note"><strong>Rezeptquelle und Lizenz</strong>'+(dish.source_author?'<span>Autor: '+escapeHtml(dish.source_author)+'</span>':'')+(dish.source_title?'<span>Ursprungswerk: '+escapeHtml(dish.source_title)+(dish.source_year?', '+escapeHtml(dish.source_year):'')+'</span>':'')+(dish.source_attribution?'<span>'+escapeHtml(dish.source_attribution)+'</span>':'')+(dish.source_license?'<span>Lizenz: '+escapeHtml(dish.source_license)+'</span>':'')+(sourceUrl?'<a href="'+escapeHtml(sourceUrl)+'" target="_blank" rel="noopener noreferrer">Originalquelle öffnen</a>':'')+'</div>':'';
     const extra=(ingredients||dish.instructions||sourceNote)?'<details class="dish-details"><summary>Zutaten und Zubereitung</summary>'+(ingredients?'<p><strong>Zutaten:</strong>\n'+escapeHtml(ingredients)+'</p>':'')+(dish.instructions?'<p><strong>Zubereitung:</strong>\n'+escapeHtml(dish.instructions)+'</p>':'')+sourceNote+'</details>':'';
-    const actions=currentFamilyId&&!dish.is_catalog?'<div class="dish-actions"><button type="button" data-action="edit" data-id="'+dish.id+'">Bearbeiten</button><button type="button" class="delete" data-action="delete" data-id="'+dish.id+'">Löschen</button></div>':'';
-    const favoriteId=(dish.is_catalog?"catalog:":"")+String(dish.id||dish.title),isFavorite=favoriteIds.includes(favoriteId);
+    const actions=currentFamilyId&&!dish.is_catalog&&!dish.is_private?'<div class="dish-actions"><button type="button" data-action="edit" data-id="'+dish.id+'">Bearbeiten</button><button type="button" class="delete" data-action="delete" data-id="'+dish.id+'">Löschen</button></div>':'';
+    const favoriteId=(dish.is_private?"private:":dish.is_catalog?"catalog:":"")+String(dish.id||dish.title),isFavorite=favoriteIds.includes(favoriteId);
     const visual=dish.image?'<img src="'+escapeHtml(dish.image)+'" alt="" loading="lazy">':'<span>'+getDishVisual(dish.title)+'</span>';
     return '<article class="dish-card"><div class="dish-card-visual">'+visual+'</div><div class="dish-card-title"><strong>'+escapeHtml(dish.title)+'</strong><button type="button" class="dish-favorite '+(isFavorite?'active':'')+'" data-favorite-id="'+escapeHtml(favoriteId)+'" aria-label="'+(isFavorite?'Favorit entfernen':'Als Favorit speichern')+'">'+(isFavorite?'★':'☆')+'</button></div><span>'+escapeHtml(detail)+'</span>'+extra+actions+'</article>';
   }).join("");
@@ -120,8 +120,20 @@ async function loadWeekDishes(){
 }
 async function loadDishes(){
   if(!currentFamilyId)return;
-  try{renderDishes(await loadWeekDishes());}
-  catch(error){showMessage(error.message||"Gerichte konnten nicht geladen werden.");}
+  try{
+    const familyAndCatalog=await loadWeekDishes();
+    let privateDishes=[];
+    if(currentUser){
+      const {data,error}=await supabaseClient.from("private_recipes")
+        .select("id,title,description,category,cuisine,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url,tags,source_name,source_author,source_title,source_url,source_year,source_license,source_attribution,rights_status,editorial_status")
+        .eq("owner_id",currentUser.id).order("title");
+      if(!error)privateDishes=(data||[]).map(recipe=>({...recipe,image:recipe.image_url||null,is_private:true,is_catalog:false}));
+      else if(error.code==="42P01"||error.code==="PGRST205"||/private_recipes.*(not found|does not exist)|relation .*private_recipes/i.test(error.message||"")){
+        showMessage("Die private Rezeptbibliothek ist noch nicht eingerichtet. Bitte zuerst supabase/014_private_recipe_library.sql im Supabase SQL Editor ausführen.");
+      }else throw new Error("Private Rezepte konnten nicht geladen werden: "+error.message);
+    }
+    renderDishes([...familyAndCatalog,...privateDishes]);
+  }catch(error){showMessage(error.message||"Gerichte konnten nicht geladen werden.");}
 }
 if(showButton)showButton.addEventListener("click",async()=>{
   setQuickNavActive("dishes");
@@ -209,6 +221,53 @@ async function acceptPendingFamilyInvite(user){
   showFamilyMessage("Du bist der Familie erfolgreich beigetreten. Eure Inhalte werden jetzt gemeinsam genutzt.");
   return true;
 }
+async function seedPrivateSmashBurger(){
+  if(!supabaseClient||!currentUser)return;
+  const sourceUrl="https://grillnationbbq.com/2025/07/28/smash-burgers-on-the-griddle/";
+  const imageUrl="https://grillnationbbq.com/wp-content/uploads/2025/07/IMG_0267-1536x2048.webp";
+  const recipe={
+    owner_id:currentUser.id,visibility:"private",
+    title:"Smash Burger mit karamellisierten Zwiebeln und Burgersauce",
+    description:"Saftiger Smash Burger mit knusprigen Rändern, würzig-süßen Zwiebeln, Cheddar, Gurken und cremiger Burgersauce.",
+    category:"Burger",cuisine:"Amerikanisch",prep_minutes:20,cook_minutes:25,servings:3,
+    ingredients:[
+      "500 g Rinderhackfleisch (idealerweise ca. 20 % Fett)",
+      "Salz und schwarzer Pfeffer",
+      "3–4 Scheiben Cheddar",
+      "3 Brioche- oder Kartoffel-Burgerbrötchen",
+      "Dill-Gurkenscheiben",
+      "1 mittelgroße gelbe Zwiebel",
+      "2 TL Butter",
+      "2 TL Olivenöl",
+      "2 TL Worcestershiresauce",
+      "¾ TL Balsamico-Glasur",
+      "90 ml Mayonnaise",
+      "1½ EL Ketchup",
+      "2¼ TL gelber Senf",
+      "2¼ TL Dill-Gurkenwasser",
+      "¾ TL Paprikapulver",
+      "Optional: etwas scharfe Sauce"
+    ],
+    instructions:"1. Zwiebel in feine Streifen schneiden. Butter und Olivenöl in einer Pfanne bei mittlerer bis niedriger Hitze erwärmen. Zwiebel mit einer Prise Salz 10–15 Minuten goldbraun braten. Worcestershiresauce und Balsamico-Glasur zugeben und 2–3 Minuten einkochen lassen.\n\n2. Für die Burgersauce Mayonnaise, Ketchup, Senf, Gurkenwasser und Paprikapulver glatt verrühren. Nach Wunsch etwas scharfe Sauce ergänzen.\n\n3. Hackfleisch locker zu 3–4 Kugeln formen, nicht fest zusammendrücken. Eine schwere Pfanne oder Grillplatte sehr stark erhitzen.\n\n4. Fleischkugeln portionsweise auf die heiße Fläche setzen und sofort sehr flach drücken. Mit Salz und Pfeffer würzen und etwa 1½–2 Minuten braten, bis die Ränder kräftig gebräunt und knusprig sind.\n\n5. Patties wenden, Cheddar auflegen und etwa 1 Minute weiterbraten, bis der Käse schmilzt und das Hackfleisch vollständig durchgegart ist (Kerntemperatur 71 °C). Brötchen mit der Schnittfläche kurz anrösten.\n\n6. Untere Brötchenhälften mit Gurkenscheiben belegen, Patties daraufsetzen und karamellisierte Zwiebeln verteilen. Burgersauce auf die oberen Brötchenhälften geben, Burger zusammensetzen und sofort servieren.",
+    image_url:imageUrl,tags:["Burger","Rindfleisch","Amerikanisch","Grill"],
+    source_key:"grillnationbbq",source_recipe_id:"smash-burgers-on-the-griddle-2025-07-28",
+    source_name:"Grill Nation",source_author:"James Brown",
+    source_title:"The Ultimate Smash Burgers on the Griddle with Caramelized Onions and Burger Sauce",
+    source_url:sourceUrl,source_license:"Nicht angegeben – Rechteprüfung offen",
+    source_attribution:"Rezept nach James Brown, Grill Nation. Originalrezept und Originalbild siehe Quellenlink.",
+    source_language:"en",original_title:"The Ultimate Smash Burgers on the Griddle with Caramelized Onions and Burger Sauce",
+    adaptation_notes:"Für 3 Portionen auf Deutsch zusammengefasst und Mengen angepasst. Das Originalbild wird direkt von Grill Nation geladen; Bildlizenz nicht separat bestätigt. Ausschließlich privat abgelegt.",
+    rights_status:"review_required",editorial_status:"draft"
+  };
+  const {error}=await supabaseClient.from("private_recipes").upsert(recipe,{onConflict:"owner_id,source_key,source_recipe_id",ignoreDuplicates:true});
+  if(error){
+    if(error.code==="42P01"||error.code==="PGRST205"||/private_recipes/i.test(error.message||"")){
+      showFamilyMessage("Die Rezeptbibliothek ist vorbereitet, aber die Datenbanktabelle fehlt noch. Bitte supabase/014_private_recipe_library.sql einmalig ausführen.");
+    }else showFamilyMessage("Smash Burger konnte nicht in der privaten Sammlung gespeichert werden: "+error.message);
+    return false;
+  }
+  return true;
+}
 async function loadOrCreateFamily(user){
   if(pendingFamilyInvite){
     const handled=await acceptPendingFamilyInvite(user);
@@ -231,6 +290,7 @@ async function loadOrCreateFamily(user){
   const selectedMember=members.find(member=>member.family_id===preferredFamilyId)||members[0];
   currentFamilyId=selectedMember.family_id;
   localStorage.setItem("familyPlannerActiveFamilyId",currentFamilyId);
+  await seedPrivateSmashBurger();
   await loadDishes();
   await loadFamilyInfo();
   weeklySection.hidden=false;
@@ -274,7 +334,7 @@ function getDishVisual(title){
   if(/fisch|lachs/.test(value))return "🐟";
   return "🍽️";
 }
-function getDishOptionValue(dish){return dish.is_catalog?"catalog:"+dish.id:dish.id?"family:"+dish.id:"preview:"+dish.title;}
+function getDishOptionValue(dish){return dish.is_private?"private:"+dish.id:dish.is_catalog?"catalog:"+dish.id:dish.id?"family:"+dish.id:"preview:"+dish.title;}
 function findMealDish(meal,dishes){if(!meal)return null;if(meal.catalog_recipe_id)return dishes.find(dish=>dish.is_catalog&&dish.id===meal.catalog_recipe_id)||null;if(meal.dish_id)return dishes.find(dish=>!dish.is_catalog&&dish.id===meal.dish_id)||null;return meal.preview_title?dishes.find(dish=>dish.title===meal.preview_title)||null:null;}
 function renderWeekPlan(){
   const dates=getWeekDates(),first=dates[0].date,last=dates[dates.length-1].date;
