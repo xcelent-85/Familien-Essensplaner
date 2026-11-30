@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.27";
+const APP_BUILD_ID="2026-11-30.28";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -107,7 +107,7 @@ async function loadWeekDishes(){
   if(familyResult?.error)throw new Error("Eigene Gerichte konnten nicht geladen werden: "+familyResult.error.message);
   const familyDishes=(familyResult?.data||[]).map(dish=>{const starter=starterDishes.find(item=>item.title===dish.title);return {...starter,...dish,is_catalog:false,instructions:dish.instructions||starter?.instructions||null};});
   const catalogDishes=(catalogResult.data||[]).map(dish=>({...dish,is_catalog:true,image:dish.image_url||null}));
-  weekAvailableDishes=uniqueWeekDishes([...familyDishes,...catalogDishes,...starterDishes]);
+  weekAvailableDishes=uniqueWeekDishes([...familyDishes,...catalogDishes,...(currentFamilyId?[]:starterDishes)]);
   return weekAvailableDishes;
 }
 async function loadDishes(){
