@@ -19,23 +19,23 @@ OUTPUT = Path("data/open-recipe-archive-german-review.json")
 
 def section(body: str, heading: str) -> str:
     match = re.search(
-        rf"##\\s*{re.escape(heading)}\\s*\\n(.*?)(?=\\n##\\s|\\Z)",
+        rf"##\s*{re.escape(heading)}\s*\n(.*?)(?=\n##\s|\\Z)",
         body, flags=re.IGNORECASE | re.DOTALL,
     )
     return match.group(1).strip() if match else ""
 
 def bullet_items(text: str) -> list[str]:
     return [
-        re.sub(r"^\\s*[-*+]\\s*", "", line).strip()
+        re.sub(r"^\s*[-*+]\s*", "", line).strip()
         for line in text.splitlines()
-        if re.match(r"^\\s*[-*+]\\s+\\S", line)
+        if re.match(r"^\s*[-*+]\s+\\S", line)
     ]
 
 def numbered_steps(text: str) -> list[str]:
     return [
-        re.sub(r"^\\s*\\d+[.)]\\s*", "", line).strip()
+        re.sub(r"^\s*\\d+[.)]\s*", "", line).strip()
         for line in text.splitlines()
-        if re.match(r"^\\s*\\d+[.)]\\s+\\S", line)
+        if re.match(r"^\s*\\d+[.)]\s+\\S", line)
     ]
 
 def main() -> None:
@@ -77,7 +77,7 @@ def main() -> None:
             "category": "Historisch",
             "prep_minutes": 0, "cook_minutes": 0, "servings": 3,
             "ingredients": ingredients,
-            "instructions": "\\n".join(
+            "instructions": "\n".join(
                 f"{index + 1}. {step}" for index, step in enumerate(steps)
             ),
             "is_published": False,
@@ -113,7 +113,7 @@ def main() -> None:
         "skipped_count": skipped,
         "automatic_import": False,
         "records": candidates,
-    }, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Prüfkandidaten: {len(candidates)}")
     print(f"Ausgeschlossen/unvollständig: {skipped}")
     print(f"Datei: {OUTPUT}")
