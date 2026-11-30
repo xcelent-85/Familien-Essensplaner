@@ -1,40 +1,97 @@
-# Externe Rezeptquellen – kontrollierter Import
+# Rezeptquellen und skalierbarer Import
 
-## Erste Quelle: Open Recipe Archive
+## Ziel und Architektur
 
-Projekt: https://github.com/AdamBouhmad/open-recipe-archive  
-Bestandsindex: https://github.com/AdamBouhmad/open-recipe-archive/blob/main/index/collections.json  
-Deutsche Sammlung: 1.134 historische Rezepte (Volks-Kochbuch und Süddeutsches Kochbuch)  
-Wiener Sammlung: 3.072 historische Rezepte
+Der Essensplaner wird zunächst privat genutzt. Die Datenstruktur trennt deshalb drei Ebenen:
 
-Die Projektbeschreibung bezeichnet den historischen Korpus standardmäßig als Public Domain, sofern ein Datensatz nicht ausdrücklich anders gekennzeichnet ist. Der Import übernimmt die Lizenzangabe jedes einzelnen Datensatzes und speichert Quellenautor, Ursprungswerk, Jahr und Quell-URL. Die technische Lizenzangabe wird nicht als automatische juristische Freigabe behandelt.
+1. **Quellkandidaten** in `recipe_import_candidates`: unveränderte Herkunftsdaten, Lizenzhinweise, Originaltext, Dublettenhinweise und Qualitätsstatus. Diese Tabelle ist nur für `service_role` zugänglich.
+2. **Private Rezeptbibliothek** in `private_recipes`: später geprüfte, übersetzte und redaktionell angepasste Rezepte. Eigentümerzugriff wird durch Row Level Security erzwungen.
+3. **Gemeinsamer Katalog** in `recipe_catalog`: bestehende veröffentlichte Rezepte. Externe Kandidaten werden niemals automatisch hierher kopiert.
 
-**Wichtig:** Das Archiv enthält historische Rezepte. Zutaten, Maße, Zubereitung, Sprache und Lebensmittelsicherheit können veraltet sein. Der Import erzeugt deshalb ausschließlich private Prüfkandidaten. Er veröffentlicht niemals automatisch in `recipe_catalog`.
+Das Feld `visibility` in `private_recipes` bereitet eine spätere Freigabe vor. Es schaltet derzeit ausdrücklich keine Freigabe frei: RLS erlaubt weiterhin ausschließlich dem Eigentümer den Zugriff. Für Familien- oder öffentliche Freigabe wäre später eine separate, bewusst aktivierte Policy erforderlich.
 
-## Testlauf
+## Quelle 1: Open Recipe Archive
 
-Node.js 18 oder neuer ist erforderlich. Im Projektordner:
+Repository: https://github.com/AdamBouhmad/open-recipe-archive  
+Sammlungsindex: https://github.com/AdamBouhmad/open-recipe-archive/blob/main/index/collections.json
+
+Der aktuelle Index weist **54.843 historische Rezepte in 31 Sammlungen** aus. Enthalten sind unter anderem Deutschland, Österreich, Italien, Frankreich, Spanien, Polen, Mexiko, Indien, China, Japan, Skandinavien und weitere Regionen. Die Sammlung ist daher eine breite Grundlage für Vielfalt, aber kein fertiger moderner Familien-Rezeptbestand.
+
+Der Import akzeptiert nur Datensätze mit einer expliziten Lizenz aus dieser Liste: Public Domain, CC0 1.0 oder CC BY (2.0/2.5/3.0/4.0). Datensätze mit fehlender Lizenz, CC BY-SA, NC, ND oder ungeklärter Lizenz werden ausgeschlossen. Auch erlaubte Lizenzangaben werden zunächst **nicht automatisch rechtlich freigegeben**. Autor, Originalwerk, Jahr und HTTPS-Quelllink müssen vorhanden sein.
+
+Die Rezepttexte sind historisch. Viele Datensätze sind nicht deutsch, verwenden alte Maße oder enthalten keine modernen Zeit-/Portionsangaben. Der Import speichert deshalb Originaltext und Quellsprache, setzt aber Übersetzung und redaktionelle Anpassung auf offen. Die Rohtexte werden nicht in der App veröffentlicht.
+
+### Importer
+
+Datei: `scripts/import-open-recipe-archive.mjs`
+
+Node.js 18 oder neuer ist erforderlich. Standardmäßig wird ein unverbindlicher Dry-Run für die deutsche Sammlung ausgeführt:
 
 ```powershell
-node scripts/import-open-recipe-archive.mjs --collection german-kitchen --limit 25
+node scripts/import-open-recipe-archive.mjs --collection german-kitchen --limit 100
 ```
 
-Der Standard ist ein Dry-Run. Er lädt die Quelle, prüft Mindestvollständigkeit und vergleicht Kandidaten untereinander. Im Schreibmodus werden zusätzlich Titel und Zutatenfingerprints mit dem veröffentlichten Rezeptkatalog verglichen. Beim Dry-Run wird kein Supabase-Zugriff benötigt.
+Mehrere Sammlungen gezielt auswählen:
 
-## Import in die private Prüftabelle
+```powershell
+node scripts/import-open-recipe-archive.mjs --collections german-kitchen,wiener-kueche,cucina-italiana --limit 500
+```
 
-Zuerst die SQL-Datei `supabase/012_recipe_import_candidates.sql` im Supabase SQL Editor ausführen. Anschließend lokal Umgebungsvariablen setzen:
+Alle 31 Sammlungen in begrenztem Umfang sichten:
+
+```powershell
+node scripts/import-open-recipe-archive.mjs --all --limit 1000
+```
+
+Der vollständige Bestand kann technisch in mehreren Läufen verarbeitet werden:
+
+```powershell
+node scripts/import-open-recipe-archive.mjs --all --limit 54843
+```
+
+`--limit` begrenzt die Gesamtzahl geeigneter Kandidaten; `--per-collection 100` begrenzt zusätzlich die Anzahl je Sammlung. Der Dry-Run benötigt keine Supabase-Zugangsdaten.
+
+### Supabase vorbereiten
+
+Die Migrationen in dieser Reihenfolge ausführen:
+
+1. `supabase/013_recipe_import_candidates.sql`
+2. `supabase/014_private_recipe_library.sql`
+
+Der bisherige Kandidatenentwurf wurde auf die freie Migrationsnummer 013 verschoben, weil 012 bereits für `012_apply_all_recipe_instructions.sql` verwendet wird.
+
+Nur für einen tatsächlichen Schreibimport lokal Umgebungsvariablen setzen:
 
 ```powershell
 $env:SUPABASE_URL = "https://DEIN-PROJEKT.supabase.co"
 $env:SUPABASE_SERVICE_ROLE_KEY = "DEIN-SERVICE-ROLE-KEY"
-node scripts/import-open-recipe-archive.mjs --collection german-kitchen --limit 25 --write
+node scripts/import-open-recipe-archive.mjs --all --limit 1000 --write
 ```
 
-Den Service-Role-Key niemals in die App, in GitHub-Dateien oder in Screenshots einfügen. Der Import schreibt ausschließlich in `recipe_import_candidates`. Neue Kandidaten stehen auf `review_required`; vermutete Dubletten auf `duplicate_suspected`. Rechtefreigabe und Veröffentlichung bleiben getrennte manuelle Schritte.
+Den Service-Role-Key niemals in die App oder in GitHub-Dateien eintragen. Der Schreibmodus nutzt ausschließlich die private Prüftabelle. Er veröffentlicht keine Rezepte.
 
-Weitere Sammlungen können mit `--collection wiener-kueche`, `--collection cucina-italiana` usw. getestet werden. Die Sammlungsliste ist im oben verlinkten Index dokumentiert.
+## Weitere geprüfte Quellenansätze
 
-## Nächster Schritt
+- **Open Recipe Corpus** (https://github.com/Rippy1911/open-recipe-corpus): strukturierte Daten und Übersetzungen, derzeit laut Projektangabe CC BY-SA 4.0. Vorläufig ausgeschlossen, weil unsere Quellenrichtlinie Share-Alike-Lizenzen nicht in den Katalog übernehmen soll.
+- **Open Recipes** (https://openrecip.es/): bietet Rezept-Bookmarks, aber keine Zubereitungsanleitungen. Als Entdeckungs-/Quellenindex interessant, nicht als vollständiger Rezeptimport.
+- **TheMealDB**: kostenloser Zugang allein reicht nicht als klare Freigabe zur Übernahme und Weiterverwendung der Rezepttexte; daher vorerst nicht eingebunden.
+- **Rezeptwebseiten und Blogs**: kein Scraping oder Kopieren ohne klare Erlaubnis. Frei lesbar bedeutet nicht automatisch frei übernehmbar.
 
-Nach erfolgreichem Dry-Run prüfen wir die ersten Kandidaten auf deutsche Verständlichkeit, Familien-Eignung, realistische Mengen und Dubletten. Erst danach wird die Importpipeline um geprüfte Übersetzung/Überarbeitung und eine explizite Freigabe in den gemeinsamen Rezeptkatalog erweitert.
+## Qualitäts- und Dublettenregeln
+
+Der Import prüft Mindestvollständigkeit (mindestens drei Zutaten und zwei Anweisungsschritte), Pflichtangaben zur Herkunft und erlaubte Lizenzkennzeichnung. Titel und Zutatenfingerprints werden mit dem vorhandenen veröffentlichten Katalog und innerhalb des aktuellen Importlaufs verglichen.
+
+Die Kandidaten bleiben zunächst `review_required` bzw. `duplicate_suspected`. Eine spätere Aufbereitung muss mindestens:
+- die Sprache erkennen bzw. verifizieren und ins Deutsche übertragen,
+- alte Maße und Zutaten in heutige, nachvollziehbare Mengen überführen,
+- fehlende Zubereitungs- und Vorbereitungszeiten sinnvoll ergänzen,
+- Lebensmittelsicherheit und heutige Küchengeräte berücksichtigen,
+- die Familien- und Alltagstauglichkeit beurteilen,
+- Dubletten gegen die gesamte private Sammlung und den bestehenden Katalog prüfen,
+- die erforderlichen Quellenhinweise am Rezept erhalten.
+
+Die Wochenplanung darf weiterhin kurze Gerichte bevorzugen (maximal 20 Minuten aktive Vorbereitung); die gesamte Rezeptsammlung ist nicht auf diese Zeitgrenze beschränkt.
+
+## Status und Grenzen
+
+Die technische Pipeline und Tabellenstruktur sind vorbereitet. Es wurde noch kein Supabase-SQL ausgeführt und kein Datensatz in das Supabase-Projekt importiert. Das erfolgt erst nach dem lokalen Dry-Run und der bewussten Entscheidung zum Schreibimport. Ein großer historischer Datensatz bedeutet nicht automatisch tausende sofort verwendbare Familienrezepte: Übersetzung, Modernisierung, Qualität und Rechtefreigabe bleiben getrennte Schritte.
