@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.30";
+const APP_BUILD_ID="2026-11-30.31";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -423,7 +423,7 @@ async function loadWeekPlan(){
   currentWeekMeals=data||[];renderWeekPlan();
 }
 const PANTRY_INGREDIENT_PATTERN=/\b(?:mehl|öl|olivenöl|sonnenblumenöl|salz|pfeffer|zucker|paprikapulver|currypulver|oregano|basilikum|thymian|muskat|zimt|essig|brühe|gemüsebrühe|wasser|hefeflocken)\b/i;
-const MAIN_INGREDIENT_PATTERN=/\b(?:hackfleisch\w*|rinderhack\w*|hähnchen\w*|haehnchen\w*|huhn\w*|pute\w*|schwein\w*|schnitzel\w*|rindfleisch\w*|gulasch\w*|wurst\w*|bratwurst\w*|würstchen\w*|speck\w*|schinken\w*|lachs\w*|fisch\w*|thunfisch\w*|kabeljau\w*|forelle\w*|garnelen\w*|tofu|halloumi|feta|mozzarella|eier?|ei)\b/i;
+const MAIN_INGREDIENT_PATTERN=/\b(?:hackfleisch\w*|rinderhack\w*|hahnchen\w*|huhn\w*|pute\w*|schwein\w*|schnitzel\w*|rindfleisch\w*|gulasch\w*|wurst\w*|bratwurst\w*|würstchen\w*|speck\w*|schinken\w*|lachs\w*|fisch\w*|thunfisch\w*|kabeljau\w*|forelle\w*|garnelen\w*|tofu|halloumi|feta|mozzarella|eier?|ei)\b/i;
 function cleanIngredientName(line){return parseShoppingIngredient(line,1).name.trim();}
 function ingredientImportance(ingredient,dish){
   const value=normalizeOfferText(ingredient),title=normalizeOfferText(dish.title);
