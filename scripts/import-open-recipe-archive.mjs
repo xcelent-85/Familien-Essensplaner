@@ -11,8 +11,6 @@
  *   node scripts/import-open-recipe-archive.mjs --limit 25
  *   node scripts/import-open-recipe-archive.mjs --collection german-kitchen --limit 100 --write
  */
-import { createHash } from "node:crypto";
-
 const args = new Set(process.argv.slice(2));
 const value = (name, fallback) => {
   const index = process.argv.indexOf(name);
@@ -107,6 +105,14 @@ for (const recipe of records) {
   })).filter(item => item.titleMatch || item.ingredientSimilarity >= 0.55)
     .sort((a, b) => Number(b.titleMatch) - Number(a.titleMatch) || b.ingredientSimilarity - a.ingredientSimilarity)
     .slice(0, 5);
+  const earlierCandidates = candidates.map(item => ({
+    title: item.normalized_title,
+    titleMatch: item.normalized_title === titleKey,
+    ingredientSimilarity: Number(similarity(fingerprint, item.ingredient_fingerprint).toFixed(3))
+  })).filter(item => item.titleMatch || item.ingredientSimilarity >= 0.55)
+    .sort((a, b) => Number(b.titleMatch) - Number(a.titleMatch) || b.ingredientSimilarity - a.ingredientSimilarity)
+    .slice(0, 5);
+  matches.push(...earlierCandidates.map(item => ({ ...item, matchScope: "same_import_batch" })));
   const rights = String(recipe.license || "").toLowerCase();
   const rightsStatus = rights === "public-domain" ? "review_required" :
     rights === "cc0-1.0" ? "review_required" : "review_required";
