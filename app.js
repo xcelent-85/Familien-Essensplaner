@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.34";
+const APP_BUILD_ID="2026-11-30.35";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -75,7 +75,10 @@ function renderDishes(dishes){
     const total=(Number(dish.prep_minutes)||0)+(Number(dish.cook_minutes)||0);
     const detail=[dish.category||"Gericht",total?("ca. "+total+" Min."):""].filter(Boolean).join(" · ");
     const ingredients=Array.isArray(dish.ingredients)?dish.ingredients.join("\n"):"";
-    const extra=(ingredients||dish.instructions)?'<details class="dish-details"><summary>Zutaten und Zubereitung</summary>'+(ingredients?'<p><strong>Zutaten:</strong>\n'+escapeHtml(ingredients)+'</p>':'')+(dish.instructions?'<p><strong>Zubereitung:</strong>\n'+escapeHtml(dish.instructions)+'</p>':'')+'</details>':'';
+    const sourceFields=[dish.source_author,dish.source_title,dish.source_year,dish.source_attribution,dish.source_license].filter(Boolean);
+    const sourceUrl=/^https:\/\//i.test(dish.source_url||"")?dish.source_url:null;
+    const sourceNote=sourceFields.length?'<div class="recipe-source-note"><strong>Rezeptquelle und Lizenz</strong>'+(dish.source_author?'<span>Autor: '+escapeHtml(dish.source_author)+'</span>':'')+(dish.source_title?'<span>Ursprungswerk: '+escapeHtml(dish.source_title)+(dish.source_year?', '+escapeHtml(dish.source_year):'')+'</span>':'')+(dish.source_attribution?'<span>'+escapeHtml(dish.source_attribution)+'</span>':'')+(dish.source_license?'<span>Lizenz: '+escapeHtml(dish.source_license)+'</span>':'')+(sourceUrl?'<a href="'+escapeHtml(sourceUrl)+'" target="_blank" rel="noopener noreferrer">Originalquelle öffnen</a>':'')+'</div>':'';
+    const extra=(ingredients||dish.instructions||sourceNote)?'<details class="dish-details"><summary>Zutaten und Zubereitung</summary>'+(ingredients?'<p><strong>Zutaten:</strong>\n'+escapeHtml(ingredients)+'</p>':'')+(dish.instructions?'<p><strong>Zubereitung:</strong>\n'+escapeHtml(dish.instructions)+'</p>':'')+sourceNote+'</details>':'';
     const actions=currentFamilyId&&!dish.is_catalog?'<div class="dish-actions"><button type="button" data-action="edit" data-id="'+dish.id+'">Bearbeiten</button><button type="button" class="delete" data-action="delete" data-id="'+dish.id+'">Löschen</button></div>':'';
     const favoriteId=(dish.is_catalog?"catalog:":"")+String(dish.id||dish.title),isFavorite=favoriteIds.includes(favoriteId);
     const visual=dish.image?'<img src="'+escapeHtml(dish.image)+'" alt="" loading="lazy">':'<span>'+getDishVisual(dish.title)+'</span>';
@@ -100,7 +103,7 @@ function getWeekDishes(){
 }
 async function loadWeekDishes(){
   if(!supabaseClient){weekAvailableDishes=[...starterDishes];return weekAvailableDishes;}
-  const requests=[supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url").eq("is_published",true).order("title")];
+  const requests=[supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url,source_name,source_author,source_title,source_url,source_year,source_license,source_attribution,license_review_status").eq("is_published",true).order("title")];
   if(currentFamilyId)requests.push(supabaseClient.from("dishes").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions").eq("family_id",currentFamilyId).order("title"));
   const results=await Promise.all(requests),catalogResult=results[0],familyResult=results[1];
   if(catalogResult.error)throw new Error("Der gemeinsame Rezeptkatalog konnte nicht geladen werden: "+catalogResult.error.message);
