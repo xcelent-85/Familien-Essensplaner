@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.29";
+const APP_BUILD_ID="2026-11-30.30";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -423,7 +423,7 @@ async function loadWeekPlan(){
   currentWeekMeals=data||[];renderWeekPlan();
 }
 const PANTRY_INGREDIENT_PATTERN=/\b(?:mehl|öl|olivenöl|sonnenblumenöl|salz|pfeffer|zucker|paprikapulver|currypulver|oregano|basilikum|thymian|muskat|zimt|essig|brühe|gemüsebrühe|wasser|hefeflocken)\b/i;
-const MAIN_INGREDIENT_PATTERN=/\b(?:hackfleisch|rinderhack|hähnchen|haehnchen|huhn|puten|schwein|schnitzel|rindfleisch|gulasch|wurst|bratwurst|würstchen|speck|schinken|lachs|fisch|thunfisch|kabeljau|forelle|garnelen|tofu|halloumi|feta|mozzarella|eier|ei)\b/i;
+const MAIN_INGREDIENT_PATTERN=/\b(?:hackfleisch\w*|rinderhack\w*|hähnchen\w*|haehnchen\w*|huhn\w*|pute\w*|schwein\w*|schnitzel\w*|rindfleisch\w*|gulasch\w*|wurst\w*|bratwurst\w*|würstchen\w*|speck\w*|schinken\w*|lachs\w*|fisch\w*|thunfisch\w*|kabeljau\w*|forelle\w*|garnelen\w*|tofu|halloumi|feta|mozzarella|eier?|ei)\b/i;
 function cleanIngredientName(line){return parseShoppingIngredient(line,1).name.trim();}
 function ingredientImportance(ingredient,dish){
   const value=normalizeOfferText(ingredient),title=normalizeOfferText(dish.title);
@@ -683,8 +683,8 @@ function offerAliasPhrases(ingredient){
     {test:/\b(?:tomatenmark|tomatenpuree|tomatenkonzentrat|tomatenpaste)\b/,aliases:["tomatenmark","tomatenpüree","tomatenkonzentrat","tomatenpaste"]},
     {test:/\b(?:zwiebel|zwiebeln)\b/,aliases:["zwiebel","zwiebeln","rote zwiebeln","gemüsezwiebel"]},
     {test:/\b(?:kartoffel|kartoffeln|speisekartoffeln)\b/,aliases:["kartoffeln","kartoffel","speisekartoffeln","festkochende kartoffeln","vorwiegend festkochende kartoffeln"]},
-    {test:/\b(?:hahnchen|huhn|geflugel|pute|putenbrust)\b/,aliases:["hähnchen","hähnchenbrust","hähnchenfilet","hähncheninnenfilet","huhn","geflügel","pute","putenbrust","putenschnitzel"]},
-    {test:/\b(?:lachs|fisch|kabeljau|forelle|thunfisch)\b/,aliases:["lachs","lachsfilet","fischfilet","kabeljau","forelle","thunfisch","seelachs"]},
+    {test:/\b(?:hahnchen|huhn|geflugel|pute|putenbrust)/,aliases:["hähnchen","hähnchenbrust","hähnchenfilet","hähncheninnenfilet","huhn","geflügel","pute","putenbrust","putenschnitzel"]},
+    {test:/\b(?:lachs|fisch|kabeljau|forelle|thunfisch)/,aliases:["lachs","lachsfilet","fischfilet","kabeljau","forelle","thunfisch","seelachs"]},
     {test:/\b(?:eier|ei|freilandeier|bioeier)\b/,aliases:["eier","freilandeier","bio eier","bodenhaltung eier"]},
     {test:/\b(?:geriebener kase|kase|gouda|emmentaler|mozzarella|parmesan|feta)\b/,aliases:["geriebener käse","gouda","emmentaler","mozzarella","parmesan","feta","schnittkäse"]},
     {test:/\b(?:sahne|schlagsahne|kochsahne)\b/,aliases:["sahne","schlagsahne","koch sahne","cremefine"]},
