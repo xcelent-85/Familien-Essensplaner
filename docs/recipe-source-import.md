@@ -19,7 +19,7 @@ Node.js 18 oder neuer ist erforderlich. Im Projektordner:
 node scripts/import-open-recipe-archive.mjs --collection german-kitchen --limit 25
 ```
 
-Der Standard ist ein Dry-Run. Er lädt die Quelle, prüft Mindestvollständigkeit und vergleicht Titel sowie Zutatenfingerprints mit dem bestehenden veröffentlichten Rezeptkatalog (beim Dry-Run wird kein Supabase-Zugriff benötigt).
+Der Standard ist ein Dry-Run. Er lädt die Quelle, prüft Mindestvollständigkeit und vergleicht Kandidaten untereinander. Im Schreibmodus werden zusätzlich Titel und Zutatenfingerprints mit dem veröffentlichten Rezeptkatalog verglichen. Beim Dry-Run wird kein Supabase-Zugriff benötigt.
 
 ## Import in die private Prüftabelle
 
