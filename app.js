@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.33";
+const APP_BUILD_ID="2026-11-30.34";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -535,8 +535,11 @@ let weekSuggestions=[];
 async function generateWeeklySuggestions(){
   const button=$("#generate-week-suggestions"),message=$("#week-message"),results=$("#week-suggestion-results");
   if(!supabaseClient){message.textContent="Der Angebotsdienst ist nicht erreichbar. Bitte Seite neu laden.";return;}
-  button.disabled=true;results.innerHTML="";
+  button.disabled=true;button.setAttribute("aria-busy","true");results.innerHTML="";
+  const loading=$("#week-suggestion-loading");
+  const setLoading=text=>{if(loading){loading.textContent=text;loading.hidden=!text;}};
   try{
+    setLoading("Rezeptsammlung wird geladen …");
     message.textContent="Rezeptsammlung wird geladen …";
     const dishes=await loadWeekDishes();
     const eligible=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
@@ -544,9 +547,11 @@ async function generateWeeklySuggestions(){
     const zip=$("#offer-search-zip")?.value.trim()||"16816";
     if(!/^\d{5}$/.test(zip))throw new Error("Bitte eine gültige fünfstellige Postleitzahl eingeben.");
     const queries=getRecipeOfferQueries(eligible);
+    setLoading("Angebote für wichtige Zutaten werden bei den Prospektquellen gesucht …");
     message.textContent="Angebote für wichtige Zutaten werden geprüft …";
     const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
     if(error)throw error;
+    setLoading("Angebote werden ausgewertet und die passenden Märkte für die ganze Woche verglichen …");
     const sources=Array.isArray(data?.results)?data.results:[];
     const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name)||candidate.publisherName||source.name||source.id,sourceScope:source.scope,sourceReachable:source.reachable})));
     const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
@@ -561,7 +566,7 @@ async function generateWeeklySuggestions(){
     const reachable=sources.filter(source=>source.reachable).length;
     message.textContent=weekSuggestions.length+" passende Gerichte vorgeschlagen · "+queries.length+" wichtige Zutaten gesucht · "+reachable+" von "+sources.length+" Quellen erreichbar.";
   }catch(error){console.error("Wochenvorschläge fehlgeschlagen:",error);message.textContent=error.message||"Die Wochenvorschläge konnten nicht erstellt werden.";}
-  finally{button.disabled=false;}
+  finally{setLoading("");button.disabled=false;button.removeAttribute("aria-busy");}
 }
 $("#generate-week-suggestions").addEventListener("click",generateWeeklySuggestions);
 $("#week-suggestion-results").addEventListener("click",event=>{
