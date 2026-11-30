@@ -823,3 +823,11 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
   .week-suggestion-list{grid-template-columns:1fr}
   .week-suggestion-heading{align-items:flex-start;flex-direction:column}
 }
+
+
+.week-market-recommendation{
+  margin:12px 0 16px;padding:15px 18px;border:1px solid #d6e0d1;border-radius:14px;
+  background:#edf2e9;color:#405b43
+}
+.week-market-recommendation strong{display:block;font-family:Georgia,serif;font-size:17px}
+.week-market-recommendation p{margin:5px 0 0;font-size:12px;line-height:1.45;color:#62735c}
