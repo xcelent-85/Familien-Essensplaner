@@ -2,7 +2,7 @@
 <html lang="de"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#315c45"><meta name="description" content="Gemeinsamer Familien-Essensplaner mit Wochenplanung und Einkaufsoptimierung.">
-<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./styles.css?v=8">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./assets/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./styles.css?v=12">
 <title>Familien-Essensplaner</title>
 <style>
 .auth-panel{background:#fff;border:1px solid #e5e9e5;border-radius:18px;padding:22px;margin:24px 0;box-shadow:0 5px 22px #1b38200a}
@@ -48,6 +48,8 @@
 <div class="section-heading compact"><div><p class="eyebrow">EURE WOCHENÜBERSICHT</p><h2>Wochenplan erstellen</h2></div><span class="version" id="week-day-range">Montag bis Freitag</span></div>
 <div class="week-toolbar"><button type="button" class="week-nav" id="previous-week">← Vorherige</button><strong id="week-label">Diese Woche</strong><button type="button" class="week-nav" id="next-week">Nächste →</button></div>
 <div class="week-options"><label for="week-day-count">Planungszeitraum</label><select id="week-day-count"><option value="5" selected>5 Tage · Montag bis Freitag</option><option value="7">7 Tage · Montag bis Sonntag</option></select></div>
+<div class="week-auto-suggest"><div><strong>Essenswoche automatisch zusammenstellen</strong><p>Die App sucht passende Angebote und bevorzugt Gerichte, bei denen wichtige Hauptzutaten im Angebot sind.</p></div><button type="button" class="button button-green" id="generate-week-suggestions">Woche automatisch vorschlagen</button></div>
+<div id="week-suggestion-results" class="week-suggestion-results" aria-live="polite"></div>
 <p class="notice" id="week-help">Wählt für jeden Tag ein Gericht aus. Der Plan wird in eurem Familienkonto gespeichert.</p>
 <div class="week-grid" id="week-grid"></div>
 <div class="week-save-row"><button type="button" class="button button-green" id="save-week-plan">Wochenplan speichern</button><button type="button" class="button" id="create-shopping-list">Einkaufsliste erstellen →</button><span class="auth-message" id="week-message" role="status"></span></div>
@@ -111,4 +113,4 @@
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>window.FAMILY_APP_CONFIG={supabaseUrl:"https://zguwrjqcjerbgwuumjgr.supabase.co",supabaseKey:"sb_publishable_UHblP1kylwBX8dN2y6sTvA_P08D93lb"};</script>
-<script src="./app.js?v=55" defer></script></body></html>
+<script src="./app.js?v=57" defer></script></body></html>
