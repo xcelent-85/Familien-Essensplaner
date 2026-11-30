@@ -19,7 +19,7 @@ OUTPUT = Path("data/open-recipe-archive-german-review.json")
 
 def section(body: str, heading: str) -> str:
     match = re.search(
-        rf"##\s*{re.escape(heading)}\s*\n(.*?)(?=\n##\s|\\Z)",
+        rf"##\s*{re.escape(heading)}\s*\n(.*?)(?=\n##\s|\Z)",
         body, flags=re.IGNORECASE | re.DOTALL,
     )
     return match.group(1).strip() if match else ""
@@ -28,14 +28,14 @@ def bullet_items(text: str) -> list[str]:
     return [
         re.sub(r"^\s*[-*+]\s*", "", line).strip()
         for line in text.splitlines()
-        if re.match(r"^\s*[-*+]\s+\\S", line)
+        if re.match(r"^\s*[-*+]\s+\S", line)
     ]
 
 def numbered_steps(text: str) -> list[str]:
     return [
-        re.sub(r"^\s*\\d+[.)]\s*", "", line).strip()
+        re.sub(r"^\s*\d+[.)]\s*", "", line).strip()
         for line in text.splitlines()
-        if re.match(r"^\s*\\d+[.)]\s+\\S", line)
+        if re.match(r"^\s*\d+[.)]\s+\S", line)
     ]
 
 def main() -> None:
