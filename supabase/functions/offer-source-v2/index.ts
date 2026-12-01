@@ -218,6 +218,36 @@ function getValidity(text: string): string | null {
   return null;
 }
 
+function buildDateDiagnostics(candidates: Array<Record<string, unknown>>, pageTextValue = "") {
+  const datePattern = /(?:gültig\s*)?(?:vom\s*)?(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?\s*)?\d{1,2}\.\d{1,2}\.(?:\d{2,4})?\s*(?:bis|[-–—])\s*(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?\s*)?\d{1,2}\.\d{1,2}\.(?:\d{2,4})?|gültig\s+(?:bis|ab)\s+\d{1,2}\.\d{1,2}\.\d{2,4}/gi;
+  const rows = candidates.map((candidate) => {
+    const context = String(candidate.context ?? "");
+    const validityText = String(candidate.validityText ?? "");
+    const fields = ["validFrom", "validUntil", "publishedFrom", "publishedUntil", "validityEnd", "until"];
+    datePattern.lastIndex = 0;
+    const contextMatch = context.match(datePattern);
+    datePattern.lastIndex = 0;
+    const validityMatch = validityText.match(datePattern);
+    return {
+      hasValidityText: Boolean(validityText),
+      hasDateFields: fields.some((field) => Boolean(candidate[field])),
+      hasDateInContext: Boolean(contextMatch || validityMatch),
+      example: validityText || contextMatch?.[0] || validityMatch?.[0] || null,
+    };
+  });
+  datePattern.lastIndex = 0;
+  const pageMentions = [...String(pageTextValue).matchAll(datePattern)].slice(0, 8).map((match) => match[0]);
+  return {
+    candidateCount: candidates.length,
+    candidatesWithValidityText: rows.filter((row) => row.hasValidityText).length,
+    candidatesWithDateFields: rows.filter((row) => row.hasDateFields).length,
+    candidatesWithDateInContext: rows.filter((row) => row.hasDateInContext).length,
+    pageTextDateMentions: pageMentions.length,
+    pageDateExamples: pageMentions,
+    candidateDateExamples: rows.map((row) => row.example).filter(Boolean).slice(0, 5),
+  };
+}
+
 function roundPrice(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
@@ -728,6 +758,7 @@ Deno.serve(async (req: Request) => {
       brochureCount: kaufdaBatches.reduce((sum, item) => sum + item.brochureCount, 0),
       queries: kaufdaBatches,
       candidates: kaufdaBatches.flatMap((item) => item.candidates),
+      dateDiagnostics: buildDateDiagnostics(kaufdaBatches.flatMap((item) => item.candidates)),
       location,
       checkedAt: new Date().toISOString(),
       note: "KaufDA-Suchergebnisse zur eingegebenen PLZ. Regionale Filialverfügbarkeit bitte vor Verwendung prüfen; Kandidaten bleiben Vorschläge.",
@@ -775,6 +806,7 @@ Deno.serve(async (req: Request) => {
         candidateCount: candidates.length,
         candidates,
         pageTextLength: text.length,
+        dateDiagnostics: buildDateDiagnostics(candidates, text),
         preview: text.slice(0, 900),
         checkedAt: new Date().toISOString(),
         note: "Vorschau-Kandidaten, noch nicht für die Essensplanung freigegeben.",
