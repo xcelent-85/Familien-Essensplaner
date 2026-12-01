@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-12-01.37";
+const APP_BUILD_ID="2026-12-01.38";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -118,7 +118,7 @@ async function loadWeekDishes(){
   const familyDishes=(familyResult?.data||[]).map(dish=>{const starter=starterDishes.find(item=>item.title===dish.title);return {...starter,...dish,is_catalog:false,instructions:dish.instructions||starter?.instructions||null};});
   const catalogDishes=(catalogResult.data||[]).map(dish=>({...dish,is_catalog:true,image:dish.image_url||null}));
   const privateDishes=(privateResult?.data||[]).map(recipe=>({...recipe,image:recipe.image_url||null,is_private:true,is_catalog:false}));
-  weekAvailableDishes=uniqueWeekDishes([...familyDishes,...catalogDishes,...privateDishes,...(currentFamilyId?[]:starterDishes)]);
+  weekAvailableDishes=uniqueWeekDishes([...privateDishes,...familyDishes,...catalogDishes,...(currentFamilyId?[]:starterDishes)]);
   return weekAvailableDishes;
 }
 async function loadDishes(){
@@ -342,7 +342,10 @@ function renderWeekPlan(){
     const hasDraft=Object.prototype.hasOwnProperty.call(weekDraftSelections,day.iso);
     const selectedValue=hasDraft?weekDraftSelections[day.iso]:(savedDish?getDishOptionValue(savedDish):"");
     const selectedDish=dishes.find(item=>getDishOptionValue(item)===selectedValue)||null;
-    const options='<option value="">Noch kein Gericht ausgewählt</option>'+dishes.map(dish=>'<option value="'+escapeHtml(getDishOptionValue(dish))+'" '+(selectedValue===getDishOptionValue(dish)?'selected':'')+'>'+escapeHtml(dish.title)+'</option>').join("");
+    const privateDishes=dishes.filter(dish=>dish.is_private);
+    const otherDishes=dishes.filter(dish=>!dish.is_private);
+    const renderOptions=list=>list.map(dish=>'<option value="'+escapeHtml(getDishOptionValue(dish))+'" '+(selectedValue===getDishOptionValue(dish)?'selected':'')+'>'+escapeHtml(dish.title)+'</option>').join("");
+    const options='<option value="">Noch kein Gericht ausgewählt</option>'+(privateDishes.length?'<optgroup label="Private Rezepte">'+renderOptions(privateDishes)+'</optgroup>':'')+'<optgroup label="Weitere Gerichte">'+renderOptions(otherDishes)+'</optgroup>';
 
     const servings=Math.max(1,Number(meal?.servings)||3);
     const recipeButton=selectedDish?'<button type="button" class="week-recipe-button" data-recipe-title="'+escapeHtml(selectedDish.title)+'" data-date="'+day.iso+'">Rezept ansehen →</button>':"";
@@ -410,7 +413,7 @@ $("#recipe-servings").addEventListener("change",()=>{
 function uniqueWeekDishes(dishes){
   const unique=new Map();
   dishes.forEach(dish=>{
-    const key=String(dish.title||"").trim().toLocaleLowerCase("de-DE").replace(/\\s+/g," ");
+    const key=String(dish.title||"").trim().toLocaleLowerCase("de-DE").replace(/\s+/g," ");
     if(key&&!unique.has(key))unique.set(key,dish);
   });
   return [...unique.values()];
