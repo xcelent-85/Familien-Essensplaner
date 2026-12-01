@@ -1386,9 +1386,17 @@ function getOfferSourceLink(item){
   return "";
 }
 function getOfferSourceLinkLabel(item){
-  if(item?.offerUrl)return "Angebot öffnen ↗";
-  if(item?.brochureUrl)return "Prospekt öffnen ↗";
-  return item?.sourceId==="kaufda"||String(item?.sourceName||"").startsWith("KaufDA")?"KaufDA-Suche öffnen ↗":"Händlerseite öffnen ↗";
+  const link=getOfferSourceLink(item);
+  if(!link)return "";
+  if(item?.offerUrl&&link===item.offerUrl)return "Angebot öffnen ↗";
+  if(item?.brochureUrl&&link===item.brochureUrl)return "Prospekt öffnen ↗";
+  try{
+    const host=new URL(link).hostname.toLowerCase();
+    if(host==="kaufda.de"||host.endsWith(".kaufda.de"))return "KaufDA-Suche öffnen ↗";
+    if(host==="meinprospekt.de"||host.endsWith(".meinprospekt.de"))return "Prospekt öffnen ↗";
+    if(host==="aktionspreis.de"||host.endsWith(".aktionspreis.de"))return "Angebotsseite öffnen ↗";
+  }catch(error){}
+  return "Händlerseite öffnen ↗";
 }
 function renderOffers(){
   const list=$("#offer-list");
