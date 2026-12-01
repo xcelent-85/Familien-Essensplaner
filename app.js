@@ -10,12 +10,38 @@ function parseOfferDate(value){
 }
 function formatOfferDate(d){return d?d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"}):"";}
 function offerDateStorageValue(value){const d=value instanceof Date?value:parseOfferDate(value);return d?d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"):"";}
+function parseGermanOfferDateRange(text,today=new Date()){
+ const pattern=/(?:gültig\\s*)?(?:vom\\s*)?(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\\.?\\s*)?(\\d{1,2})[.](\\d{1,2})(?:[.](\\d{2,4}))?\\s*(?:bis|[-–—])\\s*(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\\.?\\s*)?(\\d{1,2})[.](\\d{1,2})(?:[.](\\d{2,4}))?/i;
+ const m=String(text||"").match(pattern);
+ if(!m)return null;
+ const day1=+m[1],month1=+m[2],day2=+m[4],month2=+m[5];
+ const yearValue=value=>value?(+value<100?(+value<70?2000+(+value):1900+(+value)):+value):null;
+ const explicitStart=yearValue(m[3]),explicitEnd=yearValue(m[6]);
+ const currentYear=today.getFullYear(), candidates=[];
+ for(let sy=(explicitStart??currentYear-1);sy<=(explicitStart??currentYear+1);sy++){
+  for(let ey=(explicitEnd??sy);ey<=(explicitEnd??sy+1);ey++){
+   if(explicitStart&&sy!==explicitStart||explicitEnd&&ey!==explicitEnd)continue;
+   const from=new Date(sy,month1-1,day1),until=new Date(ey,month2-1,day2);
+   if(from.getFullYear()!==sy||from.getMonth()!==month1-1||from.getDate()!==day1||until.getFullYear()!==ey||until.getMonth()!==month2-1||until.getDate()!==day2||until<from)continue;
+   const span=(until-from)/86400000;if(span>45)continue;
+   const distance=today<from?(from-today)/86400000:today>until?(today-until)/86400000:0;
+   candidates.push({from,until,distance,contains:distance===0,span});
+  }
+ }
+ candidates.sort((a,b)=>Number(b.contains)-Number(a.contains)||a.distance-b.distance||a.span-b.span);
+ return candidates[0]||null;
+}
 function getOfferValidityInfo(candidate,sourceValidityText=""){
  const n=new Date(),today=new Date(n.getFullYear(),n.getMonth(),n.getDate());
  let from=parseOfferDate(candidate.validFrom)||parseOfferDate(candidate.publishedFrom),until=parseOfferDate(candidate.validUntil)||parseOfferDate(candidate.publishedUntil)||parseOfferDate(candidate.validityEnd)||parseOfferDate(candidate.until);
- const text=[candidate.validityText,candidate.context,sourceValidityText].filter(Boolean).join(" ");
- if(!from&&!until){const m=text.match(/(?:gültig\s*)?(?:vom\s*)?(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\s*(?:bis|[-–—])\s*(?:[A-Za-zÄÖÜäöü]{1,3}\.?\s*)?(\d{1,2})\.(\d{1,2})\.(\d{2,4})/i);if(m){const ey=+m[6]<100?2000+(+m[6]):+m[6];let sy=m[3]?(+m[3]<100?2000+(+m[3]):+m[3]):ey;if(!m[3]&&+m[2]>+m[5])sy--;from=parseOfferDate(String(+m[1]).padStart(2,"0")+"."+String(+m[2]).padStart(2,"0")+"."+sy);until=parseOfferDate(String(+m[4]).padStart(2,"0")+"."+String(+m[5]).padStart(2,"0")+"."+ey);}}
- if(!from&&!until){const um=text.match(/gültig\s+bis\s+(\d{1,2}\.\d{1,2}\.\d{2,4})/i),fm=text.match(/gültig\s+ab\s+(\d{1,2}\.\d{1,2}\.\d{2,4})/i);if(um)until=parseOfferDate(um[1]);if(fm)from=parseOfferDate(fm[1]);}
+ const text=[candidate.validityText,candidate.context,candidate.description,candidate.offerPeriod,sourceValidityText].filter(Boolean).join(" ");
+ const range=parseGermanOfferDateRange(text,today);
+ if(range){if(!from)from=range.from;if(!until)until=range.until;}
+ if(!from&&!until){
+  const um=text.match(/(?:gültig\\s*)?bis\\s+(\\d{1,2}\\.\\d{1,2}\\.\\d{2,4})/i);
+  const fm=text.match(/(?:gültig\\s*)?ab\\s+(\\d{1,2}\\.\\d{1,2}\\.\\d{2,4})/i);
+  if(um)until=parseOfferDate(um[1]);if(fm)from=parseOfferDate(fm[1]);
+ }
  if(from&&until&&until<from)return {status:"unclear",from:null,until:null,label:"Zeitraum nicht eindeutig"};
  if(until&&until<today)return {status:"expired",from,until,label:"Abgelaufen am "+formatOfferDate(until)};
  if(from&&from>today)return {status:"upcoming",from,until,label:"Gültig ab "+formatOfferDate(from)};
