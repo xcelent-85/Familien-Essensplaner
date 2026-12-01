@@ -715,8 +715,8 @@ async function generateWeeklySuggestions(){
       console.warn("Gezielte Wochen-Angebotsprüfung fehlgeschlagen:",weekOfferError);
       offerSearchWarning+=(offerSearchWarning?" ":"")+"Die gezielte Angebotsprüfung war nicht verfügbar; die erste Auswertung wird verwendet.";
     }
-    lastWeeklyOfferSnapshot={zip,ingredientKey:offerIngredientSetKey(selectedWeekQueries),candidates:weeklyRecommendationCandidates,createdAt:Date.now()};
     const weeklyMarketRecommendation=scoreWeeklyMarketSet(weekSuggestions,weeklyRecommendationCandidates);
+    lastWeeklyOfferSnapshot={zip,ingredientKey:offerIngredientSetKey(selectedWeekQueries),planKey:weekSuggestions.map(item=>getDishOptionValue(item.dish)).sort().join("|"),candidates:weeklyRecommendationCandidates,recommendation:weeklyMarketRecommendation,createdAt:Date.now()};
     const weeklyMarketLabel=weeklyMarketRecommendation.markets.length?weeklyMarketRecommendation.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
     results.innerHTML='<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.mainTotal+' Hauptzutaten mit passendem Angebot</p></section><div class="week-suggestion-heading><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
       const score=item.score.score,main=item.score.mainMatched.length?item.score.mainMatched.join(", "):"Noch kein passender Hauptzutaten-Treffer",market=item.score.markets.length?item.score.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
@@ -827,6 +827,7 @@ function renderShoppingList(reveal=true,useSavedPlan=false){
     const dish=dishes.find(item=>getDishOptionValue(item)===value);
     return dish?{day,dish,servings:Math.max(1,Number(servingsInput?.value)||3)}:null;
   });
+  currentShoppingPlanKey=selected.filter(Boolean).map(({dish})=>getDishOptionValue(dish)).sort().join("|");
   const totals=new Map(),missing=[];
   const formatQuantity=item=>item.amount===null?"":(formatIngredientQuantity(item));
   selected.filter(Boolean).forEach(({day,dish,servings})=>{
@@ -868,6 +869,7 @@ $("#create-shopping-list").addEventListener("click",renderShoppingList);
 
 let currentShoppingIngredients=[];
 let currentShoppingIngredientRecords=[];
+let currentShoppingPlanKey="";
 function offerIngredientSetKey(values){return [...new Set((values||[]).map(normalizeOfferKey).filter(Boolean))].sort().join("|");}
 function normalizeOfferText(value){
   return String(value||"").toLocaleLowerCase("de-DE").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
@@ -1086,7 +1088,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     offerStage="Angebotsdienst aufrufen";
     const searchQueries=[...new Set(currentShoppingIngredients.map(value=>String(value||"").trim()).filter(Boolean))];
     const searchKey=offerIngredientSetKey(searchQueries);
-    const reusableSnapshot=lastWeeklyOfferSnapshot&&lastWeeklyOfferSnapshot.zip===zipInput&&lastWeeklyOfferSnapshot.ingredientKey===searchKey&&(Date.now()-lastWeeklyOfferSnapshot.createdAt)<30*60*1000;
+    const reusableSnapshot=lastWeeklyOfferSnapshot&&lastWeeklyOfferSnapshot.zip===zipInput&&lastWeeklyOfferSnapshot.planKey===currentShoppingPlanKey&&(Date.now()-lastWeeklyOfferSnapshot.createdAt)<30*60*1000;
     const sources=reusableSnapshot?[]:await fetchOfferSourcesInBatches(zipInput,searchQueries,8);
     offerStage="Angebotsdaten aufbereiten";
     const offerDateResult=reusableSnapshot?null:enrichAndFilterOfferCandidates(sources);
@@ -1109,13 +1111,18 @@ $("#search-meal-offers").addEventListener("click",async()=>{
         :'Hier gibt es die größte Abdeckung eurer Einkaufsliste: '+best.ingredientCount+' von '+currentShoppingIngredients.length+' Zutaten mit '+best.offers.length+' unterschiedlichen Angebotsvorschlägen.';
       const pair=buildTwoMerchantRecommendation(merchants,currentShoppingIngredientRecords);
       const oneMarketDetail=best.selectionTotal!==null?best.selectionTotal.toLocaleString("de-DE",{style:"currency",currency:best.selectionCurrency||"EUR"}):"nicht vollständig berechenbar";
-      const pairName=pair&&pair.secondMarket?pair.firstMarket.name+" + "+pair.secondMarket.name:pair?pair.firstMarket.name+" + kein weiterer Markt gefunden":"Kein zweiter Markt verfügbar";
+      const savedRecommendation=reusableSnapshot?lastWeeklyOfferSnapshot.recommendation:null;
+      const savedMarkets=Array.isArray(savedRecommendation?.markets)?savedRecommendation.markets:[];
+      const useSavedRecommendation=savedMarkets.length>0;
+      const pairName=useSavedRecommendation?savedMarkets.join(" + "):pair&&pair.secondMarket?pair.firstMarket.name+" + "+pair.secondMarket.name:pair?pair.firstMarket.name+" + kein weiterer Markt gefunden":"Kein zweiter Markt verfügbar";
       const pairDetail=pair&&pair.selectionTotal!==null?pair.selectionTotal.toLocaleString("de-DE",{style:"currency",currency:pair.selectionCurrency||"EUR"}):"nicht vollständig berechenbar";
-      const pairExplanation=pair&&pair.secondMarket
-        ?(pair.additionalIngredientCount>0?escapeHtml(pair.firstMarket.name)+": "+pair.firstMarket.ingredientCount+" Zutaten · "+escapeHtml(pair.secondMarket.name)+" ergänzt "+pair.additionalIngredientCount+" weitere":" "+escapeHtml(pair.firstMarket.name)+" deckt "+pair.firstMarket.ingredientCount+" Zutaten ab · "+escapeHtml(pair.secondMarket.name)+" bietet keine zusätzlichen Zutaten")
-        :escapeHtml(best.name)+" deckt "+best.ingredientCount+" Zutaten ab · Für einen zweiten Markt wurden keine Angebote gefunden";
+      const pairExplanation=useSavedRecommendation
+        ?"Übernommen aus der Wochenempfehlung auf Basis derselben Angebotsprüfung"
+        :pair&&pair.secondMarket
+          ?(pair.additionalIngredientCount>0?escapeHtml(pair.firstMarket.name)+": "+pair.firstMarket.ingredientCount+" Zutaten · "+escapeHtml(pair.secondMarket.name)+" ergänzt "+pair.additionalIngredientCount+" weitere":" "+escapeHtml(pair.firstMarket.name)+" deckt "+pair.firstMarket.ingredientCount+" Zutaten ab · "+escapeHtml(pair.secondMarket.name)+" bietet keine zusätzlichen Zutaten")
+          :escapeHtml(best.name)+" deckt "+best.ingredientCount+" Zutaten ab · Für einen zweiten Markt wurden keine Angebote gefunden";
       const recommendationNote="Beim Zwei-Märkte-Vergleich werden Zutaten nicht doppelt gezählt. Markt 2 wird auch dann angezeigt, wenn er keine zusätzlichen Zutaten beiträgt. Preise sind Vergleichswerte; Packungsgrößen und benötigte Mengen werden nicht berücksichtigt.";
-      const summary='<section class="merchant-recommendation-wrap"><p class="merchant-kicker">EINKAUFSEMPFEHLUNG · PLZ '+escapeHtml(zipInput)+'</p><div class="merchant-recommendations-grid"><article class="merchant-recommendation merchant-recommendation-card"><span class="merchant-choice-label">Ein Markt</span><h3>'+escapeHtml(best.name)+'</h3><strong class="merchant-coverage">'+Math.round(best.weightedCoverage*100)+' % gewichtete Abdeckung</strong><p>'+best.ingredientCount+' von '+currentShoppingIngredients.length+' Zutaten · '+best.offers.length+' Angebote · Günstigste Auswahl: '+escapeHtml(oneMarketDetail)+'</p></article><article class="merchant-recommendation merchant-recommendation-card merchant-recommendation-pair"><span class="merchant-choice-label">Zwei Märkte</span><h3>'+escapeHtml(pairName)+'</h3><strong class="merchant-coverage">'+Math.round((pair?.weightedCoverage??best.weightedCoverage)*100)+' % gewichtete Abdeckung</strong><p>'+(pair?pair.ingredientCount:best.ingredientCount)+' von '+currentShoppingIngredients.length+' Zutaten · '+pairExplanation+' · Günstigste Auswahl: '+escapeHtml(pairDetail)+'</p></article></div><small>'+recommendationNote+'</small></section>';
+      const summary='<section class="merchant-recommendation-wrap"><p class="merchant-kicker">EINKAUFSEMPFEHLUNG · PLZ '+escapeHtml(zipInput)+'</p><div class="merchant-recommendations-grid"><article class="merchant-recommendation merchant-recommendation-card"><span class="merchant-choice-label">Ein Markt</span><h3>'+escapeHtml(best.name)+'</h3><strong class="merchant-coverage">'+Math.round(best.weightedCoverage*100)+' % gewichtete Abdeckung</strong><p>'+best.ingredientCount+' von '+currentShoppingIngredients.length+' Zutaten · '+best.offers.length+' Angebote · Günstigste Auswahl: '+escapeHtml(oneMarketDetail)+'</p></article><article class="merchant-recommendation merchant-recommendation-card merchant-recommendation-pair"><span class="merchant-choice-label">Zwei Märkte</span><h3>'+escapeHtml(pairName)+'</h3><strong class="merchant-coverage">'+Math.round((useSavedRecommendation?savedRecommendation.score/100:(pair?.weightedCoverage??best.weightedCoverage))*100)+' % gewichtete Abdeckung</strong><p>'+(pair?pair.ingredientCount:best.ingredientCount)+' von '+currentShoppingIngredients.length+' Zutaten · '+pairExplanation+' · Günstigste Auswahl: '+escapeHtml(pairDetail)+'</p></article></div><small>'+recommendationNote+'</small></section>';
       const merchantCards=merchants.map((merchant,index)=>{
         const ingredientSections=merchant.ingredientGroups.map(group=>{
           const items=group.offers.map(item=>{
