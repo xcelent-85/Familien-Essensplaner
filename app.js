@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-12-01.41";
+const APP_BUILD_ID="2026-12-01.42";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -709,6 +709,7 @@ async function generateWeeklySuggestions(){
     setLoading("Angebote werden ausgewertet und die passenden Märkte für die ganze Woche verglichen …");
     const sources=Array.isArray(data?.results)?data.results:[];
     const planningDates=getWeekDates(weekDayCount);
+    const offerWindowDates=getWeekDates(7);
     const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name)||candidate.publisherName||source.name||source.id,sourceScope:source.scope,sourceReachable:source.reachable}))).filter(candidate=>offerRelevantForWeek(candidate,offerWindowDates));
     const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
     weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount,candidates);
