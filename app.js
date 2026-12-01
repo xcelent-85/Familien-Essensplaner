@@ -11,7 +11,7 @@ function parseOfferDate(value){
 function formatOfferDate(d){return d?d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"}):"";}
 function offerDateStorageValue(value){const d=value instanceof Date?value:parseOfferDate(value);return d?d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"):"";}
 function parseGermanOfferDateRange(text,today=new Date()){
- const pattern=/(?:gültig\\s*)?(?:vom\\s*)?(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\\.?\\s*)?(\\d{1,2})[.](\\d{1,2})(?:[.](\\d{2,4}))?\\s*(?:bis|[-–—])\\s*(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\\.?\\s*)?(\\d{1,2})[.](\\d{1,2})(?:[.](\\d{2,4}))?/i;
+ const pattern=/(?:gültig\s*)?(?:vom\s*)?(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?\s*)?(\d{1,2})[.](\d{1,2})(?:[.](\d{2,4}))?\s*(?:bis|[-–—])\s*(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?\s*)?(\d{1,2})[.](\d{1,2})(?:[.](\d{2,4}))?/i;
  const m=String(text||"").match(pattern);
  if(!m)return null;
  const day1=+m[1],month1=+m[2],day2=+m[4],month2=+m[5];
@@ -38,8 +38,8 @@ function getOfferValidityInfo(candidate,sourceValidityText=""){
  const range=parseGermanOfferDateRange(text,today);
  if(range){if(!from)from=range.from;if(!until)until=range.until;}
  if(!from&&!until){
-  const um=text.match(/(?:gültig\\s*)?bis\\s+(\\d{1,2}\\.\\d{1,2}\\.\\d{2,4})/i);
-  const fm=text.match(/(?:gültig\\s*)?ab\\s+(\\d{1,2}\\.\\d{1,2}\\.\\d{2,4})/i);
+  const um=text.match(/(?:gültig\s*)?bis\s+(\d{1,2}\.\d{1,2}\.\d{2,4})/i);
+  const fm=text.match(/(?:gültig\s*)?ab\s+(\d{1,2}\.\d{1,2}\.\d{2,4})/i);
   if(um)until=parseOfferDate(um[1]);if(fm)from=parseOfferDate(fm[1]);
  }
  if(from&&until&&until<from)return {status:"unclear",from:null,until:null,label:"Zeitraum nicht eindeutig"};
