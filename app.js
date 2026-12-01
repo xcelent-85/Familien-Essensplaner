@@ -1,4 +1,33 @@
-const APP_BUILD_ID="2026-12-01.40";
+const APP_BUILD_ID="Alpha 0.4.1";
+
+// Offer validity: normalize source dates and avoid recommending expired or future offers.
+function parseOfferDate(value){
+ if(value===null||value===undefined||value==="")return null;
+ if(typeof value==="number"&&Number.isFinite(value)){const d=new Date(value<1e12?value*1000:value);return Number.isNaN(d.getTime())?null:new Date(d.getFullYear(),d.getMonth(),d.getDate());}
+ const raw=String(value).trim();let m=raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$/);if(m)return new Date(+m[1],+m[2]-1,+m[3]);
+ m=raw.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})\.?$/);if(m){let y=+m[3];if(y<100)y+=y<70?2000:1900;const d=new Date(y,+m[2]-1,+m[1]);return d.getFullYear()===y&&d.getMonth()===+m[2]-1&&d.getDate()===+m[1]?d:null;}
+ const d=new Date(raw);return Number.isNaN(d.getTime())?null:new Date(d.getFullYear(),d.getMonth(),d.getDate());
+}
+function formatOfferDate(d){return d?d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"}):"";}
+function getOfferValidityInfo(candidate,sourceValidityText=""){
+ const n=new Date(),today=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+ let from=parseOfferDate(candidate.validFrom)||parseOfferDate(candidate.publishedFrom),until=parseOfferDate(candidate.validUntil)||parseOfferDate(candidate.publishedUntil)||parseOfferDate(candidate.validityEnd)||parseOfferDate(candidate.until);
+ const text=[candidate.validityText,candidate.context,sourceValidityText].filter(Boolean).join(" ");
+ if(!from&&!until){const m=text.match(/(?:gültig\s*)?(?:vom\s*)?(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?\s*(?:bis|[-–—])\s*(?:[A-Za-zÄÖÜäöü]{1,3}\.?\s*)?(\d{1,2})\.(\d{1,2})\.(\d{2,4})/i);if(m){const ey=+m[6]<100?2000+(+m[6]):+m[6];let sy=m[3]?(+m[3]<100?2000+(+m[3]):+m[3]):ey;if(!m[3]&&+m[2]>+m[5])sy--;from=parseOfferDate(String(+m[1]).padStart(2,"0")+"."+String(+m[2]).padStart(2,"0")+"."+sy);until=parseOfferDate(String(+m[4]).padStart(2,"0")+"."+String(+m[5]).padStart(2,"0")+"."+ey);}}
+ if(!from&&!until){const um=text.match(/gültig\s+bis\s+(\d{1,2}\.\d{1,2}\.\d{2,4})/i),fm=text.match(/gültig\s+ab\s+(\d{1,2}\.\d{1,2}\.\d{2,4})/i);if(um)until=parseOfferDate(um[1]);if(fm)from=parseOfferDate(fm[1]);}
+ if(from&&until&&until<from)return {status:"unclear",from:null,until:null,label:"Zeitraum nicht eindeutig"};
+ if(until&&until<today)return {status:"expired",from,until,label:"Abgelaufen am "+formatOfferDate(until)};
+ if(from&&from>today)return {status:"upcoming",from,until,label:"Gültig ab "+formatOfferDate(from)};
+ if(from&&until)return {status:"active",from,until,label:"Gültig "+formatOfferDate(from)+"–"+formatOfferDate(until)};
+ if(until)return {status:"active",from:null,until,label:"Gültig bis "+formatOfferDate(until)};
+ if(from)return {status:"active",from,until:null,label:"Gültig ab "+formatOfferDate(from)};
+ return {status:"unclear",from:null,until:null,label:"Zeitraum nicht eindeutig"};
+}
+function enrichAndFilterOfferCandidates(sources){
+ const all=(Array.isArray(sources)?sources:[]).flatMap(source=>(source.candidates||[]).map(candidate=>{const validity=getOfferValidityInfo(candidate,source.validityText||"");return {...candidate,sourceValidityText:source.validityText||"",offerValidity:validity,status:validity.status};}));
+ return {candidates:all.filter(x=>x.status==="active"||x.status==="unclear"),expiredCount:all.filter(x=>x.status==="expired").length,upcomingCount:all.filter(x=>x.status==="upcoming").length,unclearCount:all.filter(x=>x.status==="unclear").length};
+}
+
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -624,7 +653,7 @@ async function generateWeeklySuggestions(){
       offerSearchWarning="Die Angebotssuche war gerade nicht verfügbar. Die Gerichte wurden deshalb ohne Angebotswertung ausgewählt.";
     }
     setLoading("Passende Gerichte werden zusammengestellt …");
-    const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name)||candidate.publisherName||source.name||source.id,sourceScope:source.scope,sourceReachable:source.reachable})));
+    const offerDateResult=enrichAndFilterOfferCandidates(sources);const candidates=offerDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceScope:candidate.sourceScope,sourceReachable:candidate.sourceReachable}));
     const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
     weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount);
     if(weekSuggestions.length<weekDayCount)throw new Error("Es konnten nicht genügend unterschiedliche Gerichte vorgeschlagen werden.");
@@ -960,7 +989,8 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip:zipInput,queries:searchQueries}});
     if(error)throw error;
     const sources=Array.isArray(data?.results)?data.results:[];
-    const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name),sourceReachable:source.reachable})).filter(candidate=>candidate.sourceName));
+    const offerDateResult=enrichAndFilterOfferCandidates(sources);
+    const candidates=offerDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceReachable:candidate.sourceReachable})).filter(candidate=>candidate.sourceName);
     const rawMatches=findOfferMatches(currentShoppingIngredients,candidates);
     const matches=deduplicateOfferMatches(rawMatches);
     currentSearchMatches=matches;
@@ -992,7 +1022,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
             const saveIndex=currentSearchMatches.indexOf(item);
             const offerKey=[item.sourceName,item.productName,item.price,item.currency||"EUR",item.size||item.unit||""].map(normalizeOfferKey).join("|");
             const alreadySaved=savedKeys.has(offerKey);
-            return '<article class="offer-item offer-detail-row"><div class="offer-detail-main"><strong>'+escapeHtml(item.productName)+'</strong><span>'+(item.regionality==="not_confirmed_for_neuruppin"?"regional nicht bestätigt":"regionale Verfügbarkeit bitte prüfen")+' · <a class="offer-source-link" href="'+escapeHtml(item.sourceUrl||"#")+'" target="_blank" rel="noopener">Quelle</a></span></div><strong class="offer-price">'+priceLabel+'</strong><button type="button" class="offer-save-button'+(alreadySaved?" is-saved":"")+'" data-save-offer-index="'+saveIndex+'" '+(alreadySaved?"disabled":"")+'>'+(alreadySaved?"Vorgemerkt ✓":"Vormerken")+'</button></article>';
+            return '<article class="offer-item offer-detail-row"><div class="offer-detail-main"><strong>'+escapeHtml(item.productName)+'</strong><span>'+(item.regionality==="not_confirmed_for_neuruppin"?"regional nicht bestätigt":"regionale Verfügbarkeit bitte prüfen")+' · '+escapeHtml(item.offerValidity?.label||"Zeitraum nicht eindeutig")+' · <a class="offer-source-link" href="'+escapeHtml(item.sourceUrl||"#")+'" target="_blank" rel="noopener">Quelle</a></span></div><strong class="offer-price">'+priceLabel+'</strong><button type="button" class="offer-save-button'+(alreadySaved?" is-saved":"")+'" data-save-offer-index="'+saveIndex+'" '+(alreadySaved?"disabled":"")+'>'+(alreadySaved?"Vorgemerkt ✓":"Vormerken")+'</button></article>';
           }).join("");
           return '<section class="ingredient-offer-group"><h4>'+escapeHtml(group.name)+' <span>'+group.offers.length+' '+(group.offers.length===1?'Angebot':'Angebote zur Auswahl')+'</span></h4>'+items+'</section>';
         }).join("");
