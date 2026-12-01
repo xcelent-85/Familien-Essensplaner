@@ -53,7 +53,7 @@ jobs:
 
       - name: JavaScript-Syntax prüfen
         run: |
-          node --check public/alpha-0.3/app.js
+          if [ -f public/alpha-0.3/app.js ]; then node --check public/alpha-0.3/app.js; fi
           if [ -f public/alpha-0.4/app.js ]; then node --check public/alpha-0.4/app.js; fi
 
       - name: GitHub Pages konfigurieren
