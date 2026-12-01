@@ -732,6 +732,19 @@ async function fetchOfferSourcesInBatches(zip,queries,batchSize=8){
       target.candidates.push(...(Array.isArray(source.candidates)?source.candidates:[]));
       if(source.checkedAt)target.checkedAt=source.checkedAt;
       if(source.location)target.location=source.location;
+      if(source.dateDiagnostics){
+        const prior=target.dateDiagnostics||{};
+        const next=source.dateDiagnostics;
+        target.dateDiagnostics={
+          candidateCount:(prior.candidateCount||0)+(next.candidateCount||0),
+          candidatesWithValidityText:(prior.candidatesWithValidityText||0)+(next.candidatesWithValidityText||0),
+          candidatesWithDateFields:(prior.candidatesWithDateFields||0)+(next.candidatesWithDateFields||0),
+          candidatesWithDateInContext:(prior.candidatesWithDateInContext||0)+(next.candidatesWithDateInContext||0),
+          pageTextDateMentions:(prior.pageTextDateMentions||0)+(next.pageTextDateMentions||0),
+          pageDateExamples:[...(prior.pageDateExamples||[]),...(next.pageDateExamples||[])].slice(0,8),
+          candidateDateExamples:[...(prior.candidateDateExamples||[]),...(next.candidateDateExamples||[])].slice(0,5)
+        };
+      }
       const validityTexts=[target.validityText,source.validityText].filter(Boolean);
       if(validityTexts.length)target.validityText=[...new Set(validityTexts)].join(" · ");
       const previews=[target.preview,source.preview].filter(Boolean);
@@ -1231,7 +1244,10 @@ $("#search-meal-offers").addEventListener("click",async()=>{
       const sourceMatches=findOfferMatches(currentShoppingIngredients,sourceCandidates);
       const names=sourceCandidates.map(candidate=>escapeHtml(candidate.productName||"Unbenannt"));
       const matchedNames=sourceMatches.map(candidate=>escapeHtml(candidate.productName||"Unbenannt")+" (passt zu: "+escapeHtml((candidate.matchedIngredients||[]).join(", "))+")");
-      return '<details class="source-diagnostic"><summary><strong>'+escapeHtml(source.name||source.id||"Quelle")+'</strong> · '+(source.reachable?"Erreichbar":"Nicht erreichbar")+' · '+count+' Produkte · '+sourceMatches.length+' Zutaten-Treffer</summary>'+(matchedNames.length?'<p><strong>Erkannte Treffer:</strong> '+matchedNames.join(" · ")+'</p>':'<p><strong>Erkannte Treffer:</strong> keine</p>')+(names.length?'<small><strong>Alle gelieferten Produktnamen:</strong> '+names.join(" · ")+'</small>':'<small>Keine Produktkandidaten geliefert</small>')+'</details>';
+      const dateDiag=source.dateDiagnostics||{};
+      const dateExamples=[...(dateDiag.pageDateExamples||[]),...(dateDiag.candidateDateExamples||[])].filter(Boolean).slice(0,8);
+      const dateReport='<p><strong>Datumsprüfung:</strong> '+(dateDiag.candidatesWithDateFields||0)+' mit Datumsfeldern · '+(dateDiag.candidatesWithValidityText||0)+' mit Gültigkeitstext · '+(dateDiag.candidatesWithDateInContext||0)+' mit Datum im Produkttext · '+(dateDiag.pageTextDateMentions||0)+' Datumsfunde im Seitentext.</p>'+(dateExamples.length?'<small><strong>Beispiele:</strong> '+dateExamples.map(escapeHtml).join(' · ')+'</small>':'<small>Keine Datumsbeispiele an diese Quelle übermittelt.</small>');
+      return '<details class="source-diagnostic"><summary><strong>'+escapeHtml(source.name||source.id||"Quelle")+'</strong> · '+(source.reachable?"Erreichbar":"Nicht erreichbar")+' · '+count+' Produkte · '+sourceMatches.length+' Zutaten-Treffer</summary>'+dateReport+(matchedNames.length?'<p><strong>Erkannte Treffer:</strong> '+matchedNames.join(" · ")+'</p>':'<p><strong>Erkannte Treffer:</strong> keine</p>')+(names.length?'<small><strong>Alle gelieferten Produktnamen:</strong> '+names.join(" · ")+'</small>':'<small>Keine Produktkandidaten geliefert</small>')+'</details>';
     }).join("");
     results.insertAdjacentHTML("afterbegin",'<p class="notice">Zeitraum-Prüfung: '+offerDateResult.expiredCount+' abgelaufene und '+offerDateResult.upcomingCount+' noch nicht gültige Angebote ausgeblendet. Bei '+offerDateResult.unclearCount+' Angeboten ließ sich der Zeitraum nicht sicher erkennen; sie sind entsprechend gekennzeichnet und werden geringer gewichtet.</p>');
     results.insertAdjacentHTML("beforeend",'<details class="offer-diagnostics"><summary>Technische Quellenprüfung anzeigen</summary><p class="notice">Hier siehst du, welche Produktnamen die Angebotsquellen tatsächlich geliefert haben. Die Anzeige dient der Fehlersuche.</p>'+sourceDiagnostics+'</details>');
