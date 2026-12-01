@@ -1422,3 +1422,5 @@ if(welcomePhoto){
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)updateWelcomePhoto();});
   window.addEventListener("focus",updateWelcomePhoto);
 }
+
+// Alpha 0.4.2: retailer date diagnostics enabled.
