@@ -700,10 +700,12 @@ async function fetchKaufdaCandidates(query: string, location: KaufdaLocation) {
       brochureTitle: brochure?.title ?? null,
       brochurePage: offer?.parentContent?.page?.number ?? null,
       brochurePageCount: brochure?.pageCount ?? null,
-      publishedFrom: brochure?.publishedFrom ?? null,
-      publishedUntil: brochure?.publishedUntil ?? null,
-      validFrom: brochure?.validFrom ?? null,
-      validUntil: brochure?.validUntil ?? null,
+      // KaufDA kann die Gültigkeit direkt am Angebot oder am verknüpften Prospekt führen.
+      // Die Produktdaten haben Vorrang; Prospektdaten werden nur über die exakte brochureId ergänzt.
+      publishedFrom: offer?.publishedFrom ?? offer?.parentContent?.publishedFrom ?? brochure?.publishedFrom ?? null,
+      publishedUntil: offer?.publishedUntil ?? offer?.parentContent?.publishedUntil ?? brochure?.publishedUntil ?? null,
+      validFrom: offer?.validFrom ?? offer?.parentContent?.validFrom ?? brochure?.validFrom ?? null,
+      validUntil: offer?.validUntil ?? offer?.parentContent?.validUntil ?? brochure?.validUntil ?? null,
       regionality: "regional_search_result_not_independently_verified",
       confidence: "review_required",
       extractionMethod: "kaufda_pageinformation_json",
