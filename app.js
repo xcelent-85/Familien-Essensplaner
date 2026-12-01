@@ -576,6 +576,24 @@ function scoreDishAgainstOffers(dish,candidates){
   const best=ranked[0]||{set:[],score:0};
   return {score:Math.round(best.score*100),matched:ingredientScores.filter(item=>item.matched).map(item=>item.name),mainMatched:ingredientScores.filter(item=>item.category==="main"&&item.matched).map(item=>item.name),markets:best.set,offerCount:matches.length};
 }
+function scoreMarketCoverage(ingredients,set){
+  const groups={main:[],complement:[],pantry:[]};
+  ingredients.forEach(item=>groups[item.category||"complement"].push(set.reduce((best,market)=>Math.max(best,item.byMarket.get(market)||0),0)));
+  const weights={main:0.6,complement:0.3,pantry:0.1};let total=0,weightTotal=0;
+  Object.keys(groups).forEach(category=>{
+    if(!groups[category].length)return;
+    total+=(groups[category].reduce((sum,value)=>sum+value,0)/groups[category].length)*weights[category];
+    weightTotal+=weights[category];
+  });
+  return weightTotal?total/weightTotal:0;
+}
+function rankIngredientMarketSets(ingredients){
+  const markets=[...new Set(ingredients.flatMap(item=>[...item.byMarket.keys()]))];
+  const sets=markets.map(name=>[name]);
+  for(let i=0;i<markets.length;i++)for(let j=i+1;j<markets.length;j++)sets.push([markets[i],markets[j]]);
+  return sets.map(set=>({set,score:scoreMarketCoverage(ingredients,set)}))
+    .sort((a,b)=>b.score-a.score||a.set.length-b.set.length);
+}
 function scoreWeeklyMarketSet(weeklySelections,candidates){
   const ingredients=new Map();
   weeklySelections.forEach(selection=>{
@@ -591,24 +609,9 @@ function scoreWeeklyMarketSet(weeklySelections,candidates){
       ingredients.set(key,current);
     });
   });
-  const markets=[...new Set([...ingredients.values()].flatMap(item=>[...item.byMarket.keys()]))];
-  const sets=markets.map(name=>[name]);
-  for(let i=0;i<markets.length;i++)for(let j=i+1;j<markets.length;j++)sets.push([markets[i],markets[j]]);
-  const coverage=set=>{
-    const groups={main:[],complement:[],pantry:[]};
-    ingredients.forEach(item=>groups[item.category].push(set.reduce((best,market)=>Math.max(best,item.byMarket.get(market)||0),0)));
-    const weights={main:0.6,complement:0.3,pantry:0.1};let total=0,weightTotal=0;
-    Object.keys(groups).forEach(category=>{
-      if(!groups[category].length)return;
-      total+=(groups[category].reduce((sum,value)=>sum+value,0)/groups[category].length)*weights[category];
-      weightTotal+=weights[category];
-    });
-    return weightTotal?total/weightTotal:0;
-  };
-  const ranked=sets.map(set=>({set,score:coverage(set)})).sort((a,b)=>b.score-a.score||a.set.length-b.set.length);
-  const best=ranked[0]||{set:[],score:0};
-  const covered=[...ingredients.values()].filter(item=>best.set.some(market=>(item.byMarket.get(market)||0)>0));
-  return {markets:best.set,score:Math.round(best.score*100),coveredCount:covered.length,totalCount:ingredients.size,mainCovered:covered.filter(item=>item.category==="main").length};
+  const records=[...ingredients.values()],ranked=rankIngredientMarketSets(records),best=ranked[0]||{set:[],score:0};
+  const covered=records.filter(item=>best.set.some(market=>(item.byMarket.get(market)||0)>0));
+  return {markets:best.set,score:Math.round(best.score*100),coveredCount:covered.length,totalCount:records.length,mainCovered:covered.filter(item=>item.category==="main").length};
 }
 function selectWeeklyDishes(dishes,offerScores,count){
   const pool=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
@@ -779,13 +782,16 @@ function renderShoppingList(reveal=true,useSavedPlan=false){
     ingredients.forEach(line=>{
       const item=parseShoppingIngredient(line,servings/base);
       const existing=totals.get(item.key);
+      const category=ingredientImportance(item.name,dish);
       if(existing&&item.amount!==null&&existing.amount!==null)existing.amount+=item.amount;
-      else if(!existing)totals.set(item.key,{...item,days:[day.name]});
+      else if(!existing)totals.set(item.key,{...item,category,days:[day.name]});
       else if(!existing.days.includes(day.name))existing.days.push(day.name);
+      if(existing&&(category==="main"||(category==="complement"&&existing.category==="pantry")))existing.category=category;
     });
   });
   const list=[...totals.values()].sort((a,b)=>a.name.localeCompare(b.name,"de"));
   currentShoppingIngredients=list.map(item=>item.name);
+  currentShoppingIngredientRecords=list.map(item=>({name:item.name,category:item.category||"complement"}));
   const container=$("#shopping-list-items");
   container.innerHTML=list.length?list.map((item,index)=>{
     return '<label class="shopping-item"><input type="checkbox" data-shopping-item="'+index+'" data-shopping-key="'+escapeHtml(item.key)+'" '+(shoppingChecks[item.key]?"checked":"")+'><span><strong>'+escapeHtml(formatQuantity(item)+item.name)+'</strong><small>'+escapeHtml(item.days.join(", "))+'</small></span></label>';
@@ -807,6 +813,7 @@ $("#shopping-list-items").addEventListener("change",event=>{
 $("#create-shopping-list").addEventListener("click",renderShoppingList);
 
 let currentShoppingIngredients=[];
+let currentShoppingIngredientRecords=[];
 function normalizeOfferText(value){
   return String(value||"").toLocaleLowerCase("de-DE").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
     .replace(/ß/g,"ss").replace(/[^a-z0-9]+/g," ").trim();
@@ -886,8 +893,14 @@ function canonicalFoodMerchant(value){
   if(/^netto mit (?:dem )?scottie(?: |$)/.test(key))return "Netto mit Scottie";
   return null;
 }
-function buildMerchantOfferSummary(matches){
+function buildMerchantOfferSummary(matches,ingredientRecords=currentShoppingIngredientRecords){
   const merchants=new Map();
+  const records=ingredientRecords.map(item=>({name:item.name,category:item.category||"complement",byMarket:new Map()}));
+  matches.forEach(match=>(match.matchedIngredients||[]).forEach(name=>{
+    const record=records.find(item=>normalizeOfferKey(item.name)===normalizeOfferKey(name));
+    const market=canonicalFoodMerchant(match.sourceName||match.sourceId);
+    if(record&&market)record.byMarket.set(market,Math.max(record.byMarket.get(market)||0,offerReliability(match)));
+  }));
   matches.forEach(item=>{
     const name=canonicalFoodMerchant(item.sourceName||item.sourceId);
     if(!name)return;
@@ -913,9 +926,12 @@ function buildMerchantOfferSummary(matches){
     const completeSelection=pricedCheapest.length===ingredientGroups.length&&ingredientGroups.length>0&&currencies.length===1;
     const selectionTotal=completeSelection?pricedCheapest.reduce((sum,item)=>sum+Number(item.price),0):null;
     return {...merchant,ingredientCount:merchant.ingredients.size,ingredientNames:[...merchant.ingredients.values()],ingredientGroups,selectionTotal,selectionCurrency:currencies.length===1?currencies[0]:null,pricedIngredientCount:pricedCheapest.length};
-  }).sort((a,b)=>b.ingredientCount-a.ingredientCount||(a.selectionTotal===null?1:b.selectionTotal===null?-1:a.selectionTotal-b.selectionTotal)||b.offers.length-a.offers.length||a.name.localeCompare(b.name,"de"));
+  }).map(merchant=>{
+    const score=scoreMarketCoverage(records,[merchant.name]);
+    return {...merchant,weightedCoverage:score};
+  }).sort((a,b)=>b.weightedCoverage-a.weightedCoverage||b.ingredientCount-a.ingredientCount||(a.selectionTotal===null?1:b.selectionTotal===null?-1:a.selectionTotal-b.selectionTotal)||b.offers.length-a.offers.length||a.name.localeCompare(b.name,"de"));
 }
-function buildTwoMerchantRecommendation(merchants){
+function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShoppingIngredientRecords){
   if(!merchants.length)return null;
   const first=merchants[0];
   if(merchants.length<2)return {
@@ -936,7 +952,11 @@ function buildTwoMerchantRecommendation(merchants){
     const additionalTotal=priced.length===additionalGroups.length&&additionalGroups.length>0&&currencies.length===1
       ?priced.reduce((sum,item)=>sum+Number(item.price),0):null;
     return {merchant,additionalGroups,additionalTotal,additionalCurrency:currencies.length===1?currencies[0]:null};
-  }).sort((a,b)=>b.additionalGroups.length-a.additionalGroups.length||
+  }).map(candidate=>{
+    const score=scoreMarketCoverage(ingredientRecords,[first.name,candidate.merchant.name]);
+    return {...candidate,weightedCoverage:score};
+  }).sort((a,b)=>b.weightedCoverage-a.weightedCoverage||
+    b.additionalGroups.length-a.additionalGroups.length||
     (a.additionalTotal===null?1:b.additionalTotal===null?-1:a.additionalTotal-b.additionalTotal)||
     b.merchant.offers.length-a.merchant.offers.length||
     a.merchant.name.localeCompare(b.merchant.name,"de"));
@@ -987,7 +1007,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
   try{
     const zipInput=$("#offer-search-zip")?.value.trim()||"16816";
     if(!/^\d{5}$/.test(zipInput)){message.textContent="Bitte eine gültige fünfstellige Postleitzahl eingeben.";button.disabled=false;return;}
-    const searchQueries=[...new Set(currentShoppingIngredients.map(value=>String(value||"").trim()).filter(Boolean))].slice(0,8);
+    const searchQueries=[...new Set(currentShoppingIngredients.map(value=>String(value||"").trim()).filter(Boolean))];
     const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip:zipInput,queries:searchQueries}});
     if(error)throw error;
     const sources=Array.isArray(data?.results)?data.results:[];
@@ -997,7 +1017,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     const matches=deduplicateOfferMatches(rawMatches);
     currentSearchMatches=matches;
     const savedKeys=new Set(savedOffers.map(offer=>offer.key||[offer.store,offer.product,offer.price,offer.currency||"EUR",offer.size||""].map(normalizeOfferKey).join("|")));
-    const merchants=buildMerchantOfferSummary(matches);
+    const merchants=buildMerchantOfferSummary(matches,currentShoppingIngredientRecords);
     if(!matches.length){
       results.innerHTML='<p class="notice">Bei den aktuell geprüften Angebotsquellen wurde kein eindeutiger Treffer für eure Zutaten gefunden. Das bedeutet nicht, dass die Produkte nicht im Markt erhältlich sind.</p>';
     }else{
@@ -1007,7 +1027,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
       const summaryText=leaders.length>1
         ?'Gemeinsam größte Zutatenabdeckung: '+leaders.map(merchant=>merchant.name).join(' und ')+' decken jeweils '+topIngredientCount+' von '+currentShoppingIngredients.length+' Zutaten ab. '+best.name+' wird bei gleicher Abdeckung '+(best.selectionTotal!==null?'wegen der günstigsten berechenbaren Auswahl':'wegen der höheren Angebotszahl')+' hervorgehoben.'
         :'Hier gibt es die größte Abdeckung eurer Einkaufsliste: '+best.ingredientCount+' von '+currentShoppingIngredients.length+' Zutaten mit '+best.offers.length+' unterschiedlichen Angebotsvorschlägen.';
-      const pair=buildTwoMerchantRecommendation(merchants);
+      const pair=buildTwoMerchantRecommendation(merchants,currentShoppingIngredientRecords);
       const oneMarketDetail=best.selectionTotal!==null?best.selectionTotal.toLocaleString("de-DE",{style:"currency",currency:best.selectionCurrency||"EUR"}):"nicht vollständig berechenbar";
       const pairName=pair&&pair.secondMarket?pair.firstMarket.name+" + "+pair.secondMarket.name:pair?pair.firstMarket.name+" + kein weiterer Markt gefunden":"Kein zweiter Markt verfügbar";
       const pairDetail=pair&&pair.selectionTotal!==null?pair.selectionTotal.toLocaleString("de-DE",{style:"currency",currency:pair.selectionCurrency||"EUR"}):"nicht vollständig berechenbar";
