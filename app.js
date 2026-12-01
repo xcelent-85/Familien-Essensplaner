@@ -24,7 +24,7 @@ function getOfferValidityInfo(candidate,sourceValidityText=""){
  return {status:"unclear",from:null,until:null,label:"Zeitraum nicht eindeutig"};
 }
 function enrichAndFilterOfferCandidates(sources){
- const all=(Array.isArray(sources)?sources:[]).flatMap(source=>(source.candidates||[]).map(candidate=>{const validity=getOfferValidityInfo(candidate,source.validityText||"");return {...candidate,sourceValidityText:source.validityText||"",offerValidity:validity,status:validity.status};}));
+ const all=(Array.isArray(sources)?sources:[]).flatMap(source=>(source.candidates||[]).map(candidate=>{const validity=getOfferValidityInfo(candidate,source.validityText||"");return {...candidate,sourceName:candidate.publisherName||source.name||candidate.sourceId,sourceScope:source.scope,sourceReachable:source.reachable,sourceValidityText:source.validityText||"",offerValidity:validity,status:validity.status};}));
  return {candidates:all.filter(x=>x.status==="active"||x.status==="unclear"),expiredCount:all.filter(x=>x.status==="expired").length,upcomingCount:all.filter(x=>x.status==="upcoming").length,unclearCount:all.filter(x=>x.status==="unclear").length};
 }
 
