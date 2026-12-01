@@ -579,7 +579,7 @@ function scoreWeeklyMarketSet(weeklySelections,candidates){
   const covered=[...ingredients.values()].filter(item=>best.set.some(market=>(item.byMarket.get(market)||0)>0));
   return {markets:best.set,score:Math.round(best.score*100),coveredCount:covered.length,totalCount:ingredients.size,mainCovered:covered.filter(item=>item.category==="main").length};
 }
-function parseOfferDate(value){
+function parseOfferDate(value,referenceDate){
   if(value===null||value===undefined||value==="")return null;
   if(typeof value==="number"||(typeof value==="string"&&/^\d{10,13}$/.test(value))){
     const numeric=Number(value);const date=new Date(numeric<1e12?numeric*1000:numeric);return Number.isNaN(date.getTime())?null:date;
@@ -587,24 +587,14 @@ function parseOfferDate(value){
   const text=String(value).trim();
   const german=text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   if(german)return new Date(Number(german[3]),Number(german[2])-1,Number(german[1]),23,59,59);
-  const parsed=Date.parse(text);return Number.isNaN(parsed)?null:new Date(parsed);
-}
-function parseOfferDate(value,referenceDate){
-  if(value===null||value===undefined||value==="")return null;
-  if(typeof value==="number"||(typeof value==="string"&&/^\\d{10,13}$/.test(value))){
-    const numeric=Number(value);const date=new Date(numeric<1e12?numeric*1000:numeric);return Number.isNaN(date.getTime())?null:date;
-  }
-  const text=String(value).trim();
-  const german=text.match(/^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})$/);
-  if(german)return new Date(Number(german[3]),Number(german[2])-1,Number(german[1]),23,59,59);
-  const shortGerman=text.match(/^(\\d{1,2})\\.(\\d{1,2})\\.?$/);
+  const shortGerman=text.match(/^(\d{1,2})\.(\d{1,2})\.?$/);
   if(shortGerman&&referenceDate){
     let year=referenceDate.getFullYear(),month=Number(shortGerman[2])-1;
     if(month<referenceDate.getMonth()-6)year++;
     if(month>referenceDate.getMonth()+6)year--;
     return new Date(year,month,Number(shortGerman[1]),23,59,59);
   }
-  const parsed=Date.parse(text);return Number.isNaN(parsed)?null:new Date(parsed);
+  const parsed=Date.parse(text);return Number.isNaN(parsed.getTime())?null:new Date(parsed);
 }
 function getCandidateOfferPeriod(candidate,referenceDate){
   const directFrom=parseOfferDate(candidate.validFrom,referenceDate);
@@ -724,7 +714,7 @@ async function generateWeeklySuggestions(){
     )+'<small>'+shoppingSchedule.datedCount+' Angebote mit einzeln erkanntem Zeitraum · '+shoppingSchedule.partialCount+' mit unvollständigem/Prospektzeitraum · '+shoppingSchedule.undatedCount+' ohne erkennbaren Zeitraum. Nicht datierte Angebote werden nicht als sichere Einkaufsvorteile gewertet.</small></section>';
     results.innerHTML=scheduleHtml+'<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.totalCount+' Zutaten mit besonderer Priorität</p></section><div class="week-suggestion-heading"><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
       const score=item.score.score,main=item.score.mainMatched.length?item.score.mainMatched.join(", "):"Noch kein passender Hauptzutaten-Treffer",market=item.score.markets.length?item.score.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
-      return '<article class="week-suggestion-card"><div class="week-suggestion-card-main"><span class="week-suggestion-day">'+getWeekDates()[item.dayIndex].name+'</span><strong>'+escapeHtml(item.dish.title)+'</strong><small>'+escapeHtml(item.dish.category||"Familiengericht")+' · '+(Number(item.dish.prep_minutes)||0)+' Min. Vorbereitung · '+(Number(item.dish.cook_minutes)||0)+' Min. Garzeit</small><p><b>'+score+' % Angebots-Passung</b> · Hauptzutaten: '+escapeHtml(main)+'</p><small>Passende Märkte: '+escapeHtml(market)+'</small></div><span class="week-suggestion-score">'+score+' %</span></article>';
+      return '<article class="week-suggestion-card"><div class="week-suggestion-card-main"><span class="week-suggestion-day">'+planningDates[item.dayIndex].name+'</span><strong>'+escapeHtml(item.dish.title)+'</strong><small>'+escapeHtml(item.dish.category||"Familiengericht")+' · '+(Number(item.dish.prep_minutes)||0)+' Min. Vorbereitung · '+(Number(item.dish.cook_minutes)||0)+' Min. Garzeit</small><p><b>'+score+' % Angebots-Passung</b> · Hauptzutaten: '+escapeHtml(main)+'</p><small>Passende Märkte: '+escapeHtml(market)+'</small></div><span class="week-suggestion-score">'+score+' %</span></article>';
     }).join("")+'</div><p class="week-suggestion-footnote">Angebotsfunde sind Vorschläge aus Prospektquellen; regionale Verfügbarkeit bitte vor dem Einkauf prüfen. Die Vorschläge werden erst nach deiner Übernahme eingesetzt und erst mit „Wochenplan speichern“ dauerhaft gespeichert.</p><button type="button" class="button button-green" id="apply-week-suggestions">Vorschläge in den Wochenplan übernehmen</button>';
     const reachable=sources.filter(source=>source.reachable).length;
     const candidateCount=candidates.length;
