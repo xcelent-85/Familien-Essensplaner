@@ -559,7 +559,10 @@ function scoreDishAgainstOffers(dish,candidates){
     const category=ingredientImportance(item.name,dish);
     const matching=matches.filter(match=>(match.matchedIngredients||[]).some(name=>normalizeOfferKey(name)===normalizeOfferKey(item.name)));
     const byMarket=new Map();
-    matching.forEach(match=>{const market=match.sourceName||match.sourceId||"Angebotsquelle";byMarket.set(market,Math.max(byMarket.get(market)||0,offerReliability(match)));});
+    matching.forEach(match=>{
+      const market=canonicalFoodMerchant(match.sourceName||match.sourceId);
+      if(market)byMarket.set(market,Math.max(byMarket.get(market)||0,offerReliability(match)));
+    });
     return {...item,category,byMarket,matched:byMarket.size>0};
   });
   const markets=[...new Set(ingredientScores.flatMap(item=>[...item.byMarket.keys()]))];
