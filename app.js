@@ -939,8 +939,9 @@ function renderShoppingList(reveal=true,useSavedPlan=false){
       const existing=totals.get(item.key);
       const category=ingredientImportance(item.name,dish);
       if(existing&&item.amount!==null&&existing.amount!==null)existing.amount+=item.amount;
-      else if(!existing)totals.set(item.key,{...item,category,days:[day.name]});
+      else if(!existing)totals.set(item.key,{...item,category,days:[day.name],recipes:[dish.title]});
       else if(!existing.days.includes(day.name))existing.days.push(day.name);
+      if(existing&&!existing.recipes?.includes(dish.title))existing.recipes=[...(existing.recipes||[]),dish.title];
       if(existing&&(category==="main"||(category==="complement"&&existing.category==="pantry")))existing.category=category;
     });
   });
@@ -1103,9 +1104,10 @@ function buildMerchantOfferSummary(matches,ingredientRecords=currentShoppingIngr
 }
 function renderShoppingMarketPlan(recommendation,ingredientRecords,dayPlan){
   const container=$("#shopping-market-plan");
+  const combinedList=$("#shopping-total-details");
   if(!container)return;
   const first=recommendation?.firstMarket;
-  if(!first){container.hidden=true;container.innerHTML="";return;}
+  if(!first){container.hidden=true;container.innerHTML="";if(combinedList)combinedList.hidden=false;return;}
   const items=currentShoppingListItems||[];
   const firstKeys=new Set((first.ingredientGroups||[]).map(group=>group.key));
   const second=recommendation.secondMarket;
@@ -1158,6 +1160,7 @@ function renderShoppingMarketPlan(recommendation,ingredientRecords,dayPlan){
   const mapped=firstItems.length+secondItems.length;
   container.innerHTML='<div class="shopping-market-plan-heading"><div><p class="eyebrow">EINKAUFSLISTE</p><h3>Nach Märkten sortiert</h3></div><span>'+mapped+' von '+items.length+' Zutaten zugeordnet</span></div><p class="shopping-market-plan-note">Aufklappen, Preise prüfen und beim Einkauf abhaken. Der Händlervergleich bleibt separat.</p><div class="shopping-market-cards">'+firstCard+secondCard+openCard+'</div>';
   container.hidden=false;
+  if(combinedList)combinedList.hidden=true;
 }
 function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShoppingIngredientRecords){
   if(!merchants.length)return null;
