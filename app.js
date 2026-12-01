@@ -581,11 +581,11 @@ function scoreWeeklyMarketSet(weeklySelections,candidates){
 }
 function parseOfferDate(value){
   if(value===null||value===undefined||value==="")return null;
-  if(typeof value==="number"||(typeof value==="string"&&/^\\d{10,13}$/.test(value))){
+  if(typeof value==="number"||(typeof value==="string"&&/^\d{10,13}$/.test(value))){
     const numeric=Number(value);const date=new Date(numeric<1e12?numeric*1000:numeric);return Number.isNaN(date.getTime())?null:date;
   }
   const text=String(value).trim();
-  const german=text.match(/^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})$/);
+  const german=text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   if(german)return new Date(Number(german[3]),Number(german[2])-1,Number(german[1]),23,59,59);
   const parsed=Date.parse(text);return Number.isNaN(parsed)?null:new Date(parsed);
 }
