@@ -1,6 +1,6 @@
 // Alpha 0.4.2: KaufDA offer validity fields are shown in source diagnostics.
 // Diagnostic arrays are retained when multiple offer-query batches are merged.
-const APP_BUILD_ID="Alpha 0.4.3";
+const APP_BUILD_ID="Alpha 0.4.4";
 
 // Offer validity: normalize source dates and avoid recommending expired or future offers.
 function parseOfferDate(value){
@@ -1050,6 +1050,10 @@ function deduplicateOfferMatches(matches){
     const ingredients=new Map((existing.matchedIngredients||[]).map(value=>[normalizeOfferKey(value),value]));
     (item.matchedIngredients||[]).forEach(value=>ingredients.set(normalizeOfferKey(value),value));
     existing.matchedIngredients=[...ingredients.values()];
+    if(existing.cardPrice===undefined&&item.cardPrice!==undefined)existing.cardPrice=item.cardPrice;
+    if(item.cardRequired)existing.cardRequired=true;
+    if(!existing.offerUrl&&item.offerUrl)existing.offerUrl=item.offerUrl;
+    if(!existing.brochureUrl&&item.brochureUrl)existing.brochureUrl=item.brochureUrl;
     if(!existing.sourceUrl&&item.sourceUrl)existing.sourceUrl=item.sourceUrl;
   });
   return [...unique.values()];
@@ -1146,7 +1150,7 @@ function renderShoppingMarketPlan(recommendation,ingredientRecords,dayPlan){
     const quantity=item.amount===null?"":formatIngredientQuantity(item);
     const key=escapeHtml(item.key);
     const offer=pricedOfferFor(groups,normalizeOfferKey(item.name));
-    const price=offer?'<strong class="shopping-item-price">'+formatOfferPrice(offer)+'</strong>':'';
+    const price=offer?'<span class="shopping-item-price-stack"><strong class="shopping-item-price">'+formatOfferPrice(offer)+'</strong>'+(offer.cardPrice!==undefined&&offer.cardRequired?'<small>'+formatOfferPrice({price:offer.cardPrice,currency:offer.currency})+' mit Kaufland Card XTRA</small>':'')+'</span>':'';
     return '<label class="shopping-item"><input type="checkbox" data-shopping-key="'+key+'" '+(shoppingChecks[item.key]?"checked":"")+'><span class="shopping-item-copy"><strong>'+escapeHtml(quantity+item.name)+'</strong><small>'+escapeHtml((item.days||[]).join(", "))+(item.recipes?.length?' · '+item.recipes.join(", "):'')+'</small></span>'+price+'</label>';
   }).join("");
   const card=(number,market,rows,keys,groups,open)=>{
@@ -1320,10 +1324,14 @@ $("#search-meal-offers").addEventListener("click",async()=>{
           const items=group.offers.map(item=>{
             const hasPrice=item.price!==null&&item.price!==undefined&&String(item.price).trim()!==""&&Number.isFinite(Number(item.price))&&Number(item.price)>=0;
             const priceLabel=hasPrice?Number(item.price).toLocaleString("de-DE",{style:"currency",currency:item.currency||"EUR"}):"Preis prüfen";
+            const cardPriceLabel=item.cardPrice!==undefined&&item.cardRequired?Number(item.cardPrice).toLocaleString("de-DE",{style:"currency",currency:item.currency||"EUR"}):"";
+            const sourceLink=getOfferSourceLink(item);
+            const sourceLinkMarkup=sourceLink?'<a class="offer-source-link" href="'+escapeHtml(sourceLink)+'" target="_blank" rel="noopener noreferrer">'+getOfferSourceLinkLabel(item)+'</a>':"";
+            const cardPriceMarkup=cardPriceLabel?'<small class="offer-card-price">'+cardPriceLabel+' mit Kaufland Card XTRA erforderlich</small>':"";
             const saveIndex=currentSearchMatches.indexOf(item);
             const offerKey=[item.sourceName,item.productName,item.price,item.currency||"EUR",item.size||item.unit||""].map(normalizeOfferKey).join("|");
             const alreadySaved=savedKeys.has(offerKey);
-            return '<article class="offer-item offer-detail-row"><div class="offer-detail-main"><strong>'+escapeHtml(item.productName)+'</strong><span>'+(item.regionality==="not_confirmed_for_neuruppin"?"regional nicht bestätigt":"regionale Verfügbarkeit bitte prüfen")+' · '+escapeHtml(item.offerValidity?.label||"Zeitraum nicht eindeutig")+' · <a class="offer-source-link" href="'+escapeHtml(item.sourceUrl||"#")+'" target="_blank" rel="noopener">Quelle</a></span></div><strong class="offer-price">'+priceLabel+'</strong><button type="button" class="offer-save-button'+(alreadySaved?" is-saved":"")+'" data-save-offer-index="'+saveIndex+'" '+(alreadySaved?"disabled":"")+'>'+(alreadySaved?"Vorgemerkt ✓":"Vormerken")+'</button></article>';
+            return '<article class="offer-item offer-detail-row"><div class="offer-detail-main"><strong>'+escapeHtml(item.productName)+'</strong><span>'+(item.regionality==="not_confirmed_for_neuruppin"?"regional nicht bestätigt":"regionale Verfügbarkeit bitte prüfen")+' · '+escapeHtml(item.offerValidity?.label||"Zeitraum nicht eindeutig")+(sourceLinkMarkup?' · '+sourceLinkMarkup:'')+'</span></div><span class="offer-price-stack"><strong class="offer-price">'+priceLabel+'</strong>'+cardPriceMarkup+'</span><button type="button" class="offer-save-button'+(alreadySaved?" is-saved":"")+'" data-save-offer-index="'+saveIndex+'" '+(alreadySaved?"disabled":"")+'>'+(alreadySaved?"Vorgemerkt ✓":"Vormerken")+'</button></article>';
           }).join("");
           return '<section class="ingredient-offer-group"><h4>'+escapeHtml(group.name)+' <span>'+group.offers.length+' '+(group.offers.length===1?'Angebot':'Angebote zur Auswahl')+'</span></h4>'+items+'</section>';
         }).join("");
@@ -1369,6 +1377,19 @@ function formatOfferPrice(item){
   try{return price.toLocaleString("de-DE",{style:"currency",currency});}
   catch(error){return price.toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2})+" "+currency;}
 }
+function getOfferSourceLink(item){
+  const candidates=[item?.offerUrl,item?.brochureUrl,item?.sourceUrl];
+  for(const candidate of candidates){
+    if(typeof candidate!=="string"||!candidate.trim())continue;
+    try{const url=new URL(candidate);if(url.protocol==="https:"||url.protocol==="http:")return url.toString();}catch(error){}
+  }
+  return "";
+}
+function getOfferSourceLinkLabel(item){
+  if(item?.offerUrl)return "Angebot öffnen ↗";
+  if(item?.brochureUrl)return "Prospekt öffnen ↗";
+  return item?.sourceId==="kaufda"||String(item?.sourceName||"").startsWith("KaufDA")?"KaufDA-Suche öffnen ↗":"Händlerseite öffnen ↗";
+}
 function renderOffers(){
   const list=$("#offer-list");
   if(!list)return;
@@ -1380,13 +1401,13 @@ function renderOffers(){
     return;
   }
   list.innerHTML=savedOffers.slice().sort((a,b)=>(a.store||"").localeCompare(b.store||"","de")||(a.product||"").localeCompare(b.product||"","de")).map(item=>
-    '<article class="offer-item"><div><strong>'+escapeHtml(item.product)+'</strong><span>'+escapeHtml(item.store||"Markt nicht angegeben")+(item.size?" · "+escapeHtml(item.size):"")+(item.until?" · gültig bis "+escapeHtml(new Date(item.until+"T12:00:00").toLocaleDateString("de-DE")):"")+(item.matchedIngredients?.length?" · passt zu: "+escapeHtml(item.matchedIngredients.join(", ")):"")+'</span>'+(item.sourceUrl?'<a class="offer-source-link" href="'+escapeHtml(item.sourceUrl)+'" target="_blank" rel="noopener">Angebotsquelle öffnen ↗</a>':"")+'</div><strong class="offer-price">'+formatOfferPrice(item)+'</strong><button type="button" class="offer-delete" data-offer-id="'+item.id+'" aria-label="Angebot entfernen">×</button></article>'
+    '<article class="offer-item"><div><strong>'+escapeHtml(item.product)+'</strong><span>'+escapeHtml(item.store||"Markt nicht angegeben")+(item.size?" · "+escapeHtml(item.size):"")+(item.until?" · gültig bis "+escapeHtml(new Date(item.until+"T12:00:00").toLocaleDateString("de-DE")):"")+(item.matchedIngredients?.length?" · passt zu: "+escapeHtml(item.matchedIngredients.join(", ")):"")+'</span>'+(getOfferSourceLink(item)?'<a class="offer-source-link" href="'+escapeHtml(getOfferSourceLink(item))+'" target="_blank" rel="noopener noreferrer">'+getOfferSourceLinkLabel(item)+'</a>':"")+'</div><span class="offer-price-stack"><strong class="offer-price">'+formatOfferPrice(item)+'</strong>'+(item.cardPrice!==undefined&&item.cardRequired?'<small class="offer-card-price">'+formatOfferPrice({price:item.cardPrice,currency:item.currency})+' mit Kaufland Card XTRA erforderlich</small>':'')+'</span><button type="button" class="offer-delete" data-offer-id="'+item.id+'" aria-label="Angebot entfernen">×</button></article>'
   ).join("");
 }
 function saveFoundOffer(item){
   const key=[item.sourceName,item.productName,item.price,item.currency||"EUR",item.size||item.unit||""].map(normalizeOfferKey).join("|");
   if(savedOffers.some(offer=>offer.key===key))return false;
-  savedOffers.push({id:String(Date.now())+"-"+Math.random().toString(36).slice(2,7),key,store:item.sourceName||"Markt nicht angegeben",product:item.productName||"Unbekanntes Produkt",price:item.price,currency:item.currency||"EUR",size:item.size||item.unit||"",until:offerDateStorageValue(item.offerValidity?.until)||offerDateStorageValue(item.validUntil)||offerDateStorageValue(item.validityEnd)||offerDateStorageValue(item.until),sourceUrl:item.sourceUrl||"",matchedIngredients:item.matchedIngredients||[],regionality:item.regionality||""});
+  savedOffers.push({id:String(Date.now())+"-"+Math.random().toString(36).slice(2,7),key,store:item.sourceName||"Markt nicht angegeben",product:item.productName||"Unbekanntes Produkt",price:item.price,cardPrice:item.cardPrice,cardRequired:Boolean(item.cardRequired),currency:item.currency||"EUR",size:item.size||item.unit||"",until:offerDateStorageValue(item.offerValidity?.until)||offerDateStorageValue(item.validUntil)||offerDateStorageValue(item.validityEnd)||offerDateStorageValue(item.until),sourceUrl:item.sourceUrl||"",offerUrl:item.offerUrl||"",brochureUrl:item.brochureUrl||"",matchedIngredients:item.matchedIngredients||[],regionality:item.regionality||""});
   try{localStorage.setItem(OFFER_STORAGE_KEY,JSON.stringify(savedOffers));}
   catch(error){savedOffers.pop();return false;}
   renderOffers();
