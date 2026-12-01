@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-12-01.40";
+const APP_BUILD_ID="2026-12-01.41";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -709,13 +709,13 @@ async function generateWeeklySuggestions(){
     setLoading("Angebote werden ausgewertet und die passenden Märkte für die ganze Woche verglichen …");
     const sources=Array.isArray(data?.results)?data.results:[];
     const planningDates=getWeekDates(weekDayCount);
-    const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name)||candidate.publisherName||source.name||source.id,sourceScope:source.scope,sourceReachable:source.reachable}))).filter(candidate=>offerRelevantForWeek(candidate,planningDates));
+    const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name)||candidate.publisherName||source.name||source.id,sourceScope:source.scope,sourceReachable:source.reachable}))).filter(candidate=>offerRelevantForWeek(candidate,offerWindowDates));
     const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
     weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount,candidates);
     if(weekSuggestions.length<weekDayCount)throw new Error("Es konnten nicht genügend unterschiedliche Gerichte vorgeschlagen werden.");
     const weeklyMarketRecommendation=scoreWeeklyMarketSet(weekSuggestions,candidates);
     const weeklyMarketLabel=weeklyMarketRecommendation.markets.length?weeklyMarketRecommendation.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
-    const shoppingSchedule=buildShoppingDaySchedule(weekSuggestions,candidates,planningDates);
+    const shoppingSchedule=buildShoppingDaySchedule(weekSuggestions,candidates,offerWindowDates);
     const scheduleHtml='<section class="week-market-recommendation"><strong>Beste Einkaufstage nach nachgewiesenen Angebotszeiträumen</strong>'+(
       shoppingSchedule.datedCount
         ? '<p>'+shoppingSchedule.rows.map(day=>'<span class="week-shopping-day"><b>'+day.name+'</b>: '+day.covered+'/'+day.total+' Zutaten · '+day.activeCount+' datierte Angebote'+(day.markets.length?' · '+escapeHtml(day.markets.join(' + ')):'')+'</span>').join(' &nbsp; | &nbsp;')+'</p><p><b>Derzeit bester Einkaufstag: '+shoppingSchedule.best.name+'</b> ('+shoppingSchedule.best.covered+' von '+shoppingSchedule.best.total+' Zutaten abgedeckt). Bitte beachten: Nur einzeln erkannte Angebotszeiträume zählen hier als bestätigt.</p>'
