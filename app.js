@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-11-30.36";
+const APP_BUILD_ID="2026-12-01.37";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -105,34 +105,27 @@ async function loadWeekDishes(){
   if(!supabaseClient){weekAvailableDishes=[...starterDishes];return weekAvailableDishes;}
   const requests=[supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url,source_name,source_author,source_title,source_url,source_year,source_license,source_attribution,license_review_status").eq("is_published",true).order("title")];
   if(currentFamilyId)requests.push(supabaseClient.from("dishes").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions").eq("family_id",currentFamilyId).order("title"));
+  if(currentUser)requests.push(supabaseClient.from("private_recipes").select("id,title,description,category,cuisine,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url,tags,source_name,source_author,source_title,source_url,source_year,source_license,source_attribution,rights_status,editorial_status").eq("owner_id",currentUser.id).order("title"));
   let results=await Promise.all(requests);
   if(results[0].error&&/source_name|source_author|source_title|source_url|source_year|source_license|source_attribution|license_review_status|column/i.test(results[0].error.message||"")){
     requests[0]=supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url").eq("is_published",true).order("title");
     results=await Promise.all(requests);
   }
-  const catalogResult=results[0],familyResult=results[1];
+  const catalogResult=results[0],familyResult=currentFamilyId?results[1]:null,privateResult=currentUser?results[currentFamilyId?2:1]:null;
   if(catalogResult.error)throw new Error("Der gemeinsame Rezeptkatalog konnte nicht geladen werden: "+catalogResult.error.message);
   if(familyResult?.error)throw new Error("Eigene Gerichte konnten nicht geladen werden: "+familyResult.error.message);
+  if(privateResult?.error)throw new Error("Private Rezepte konnten nicht geladen werden: "+privateResult.error.message);
   const familyDishes=(familyResult?.data||[]).map(dish=>{const starter=starterDishes.find(item=>item.title===dish.title);return {...starter,...dish,is_catalog:false,instructions:dish.instructions||starter?.instructions||null};});
   const catalogDishes=(catalogResult.data||[]).map(dish=>({...dish,is_catalog:true,image:dish.image_url||null}));
-  weekAvailableDishes=uniqueWeekDishes([...familyDishes,...catalogDishes,...(currentFamilyId?[]:starterDishes)]);
+  const privateDishes=(privateResult?.data||[]).map(recipe=>({...recipe,image:recipe.image_url||null,is_private:true,is_catalog:false}));
+  weekAvailableDishes=uniqueWeekDishes([...familyDishes,...catalogDishes,...privateDishes,...(currentFamilyId?[]:starterDishes)]);
   return weekAvailableDishes;
 }
 async function loadDishes(){
   if(!currentFamilyId)return;
   try{
     const familyAndCatalog=await loadWeekDishes();
-    let privateDishes=[];
-    if(currentUser){
-      const {data,error}=await supabaseClient.from("private_recipes")
-        .select("id,title,description,category,cuisine,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url,tags,source_name,source_author,source_title,source_url,source_year,source_license,source_attribution,rights_status,editorial_status")
-        .eq("owner_id",currentUser.id).order("title");
-      if(!error)privateDishes=(data||[]).map(recipe=>({...recipe,image:recipe.image_url||null,is_private:true,is_catalog:false}));
-      else if(error.code==="42P01"||error.code==="PGRST205"||/private_recipes.*(not found|does not exist)|relation .*private_recipes/i.test(error.message||"")){
-        showMessage("Die private Rezeptbibliothek ist noch nicht eingerichtet. Bitte zuerst supabase/014_private_recipe_library.sql im Supabase SQL Editor ausführen.");
-      }else throw new Error("Private Rezepte konnten nicht geladen werden: "+error.message);
-    }
-    renderDishes([...familyAndCatalog,...privateDishes]);
+    renderDishes(familyAndCatalog);
   }catch(error){showMessage(error.message||"Gerichte konnten nicht geladen werden.");}
 }
 if(showButton)showButton.addEventListener("click",async()=>{
@@ -335,7 +328,7 @@ function getDishVisual(title){
   return "🍽️";
 }
 function getDishOptionValue(dish){return dish.is_private?"private:"+dish.id:dish.is_catalog?"catalog:"+dish.id:dish.id?"family:"+dish.id:"preview:"+dish.title;}
-function findMealDish(meal,dishes){if(!meal)return null;if(meal.catalog_recipe_id)return dishes.find(dish=>dish.is_catalog&&dish.id===meal.catalog_recipe_id)||null;if(meal.dish_id)return dishes.find(dish=>!dish.is_catalog&&dish.id===meal.dish_id)||null;return meal.preview_title?dishes.find(dish=>dish.title===meal.preview_title)||null:null;}
+function findMealDish(meal,dishes){if(!meal)return null;if(meal.private_recipe_id){const own=dishes.find(dish=>dish.is_private&&dish.id===meal.private_recipe_id);if(own)return own;const snapshot=meal.private_recipe_snapshot;if(snapshot&&typeof snapshot==="object")return {...snapshot,id:snapshot.id||meal.private_recipe_id,is_private:true,is_catalog:false,image:snapshot.image_url||snapshot.image||null};}if(meal.catalog_recipe_id)return dishes.find(dish=>dish.is_catalog&&dish.id===meal.catalog_recipe_id)||null;if(meal.dish_id)return dishes.find(dish=>!dish.is_catalog&&dish.id===meal.dish_id)||null;return meal.preview_title?dishes.find(dish=>dish.title===meal.preview_title)||null:null;}
 function renderWeekPlan(){
   const dates=getWeekDates(),first=dates[0].date,last=dates[dates.length-1].date;
   const format=date=>date.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"});
@@ -486,7 +479,7 @@ async function loadWeekPlan(){
   if(!currentFamilyId){currentWeekMeals=[];renderWeekPlan();return;}
   if(!weekAvailableDishes.length)await loadWeekDishes();
   const dates=getWeekDates(7);
-  const {data,error}=await supabaseClient.from("weekly_meals").select("id,dish_id,catalog_recipe_id,planned_for,servings").eq("family_id",currentFamilyId).eq("meal_slot","dinner").gte("planned_for",dates[0].iso).lte("planned_for",dates[6].iso);
+  const {data,error}=await supabaseClient.from("weekly_meals").select("id,dish_id,catalog_recipe_id,private_recipe_id,private_recipe_snapshot,planned_for,servings").eq("family_id",currentFamilyId).eq("meal_slot","dinner").gte("planned_for",dates[0].iso).lte("planned_for",dates[6].iso);
   if(error){$("#week-message").textContent="Wochenplan konnte nicht geladen werden: "+error.message;return;}
   currentWeekMeals=data||[];renderWeekPlan();
 }
@@ -670,7 +663,7 @@ $("#save-week-plan").addEventListener("click",async()=>{
   if(deleteError){button.disabled=false;$("#week-message").textContent="Speichern fehlgeschlagen: "+deleteError.message;return;}
   let insertError=null;
   if(meals.length){
-    const {error}=await supabaseClient.from("weekly_meals").insert(meals.map(item=>{const isCatalog=item.dishId.startsWith("catalog:");const id=item.dishId.replace(/^(catalog|family|preview):/,"");return {family_id:currentFamilyId,dish_id:isCatalog?null:id,catalog_recipe_id:isCatalog?id:null,planned_for:item.day.iso,meal_slot:"dinner",servings:item.servings,created_by:currentUser.id};}));
+    const {error}=await supabaseClient.from("weekly_meals").insert(meals.map(item=>{const isCatalog=item.dishId.startsWith("catalog:"),isPrivate=item.dishId.startsWith("private:");const id=item.dishId.replace(/^(catalog|family|private|preview):/,"");const dish=getWeekDishes().find(entry=>getDishOptionValue(entry)===item.dishId);const snapshot=isPrivate&&dish?{id:dish.id,title:dish.title,description:dish.description,category:dish.category,prep_minutes:dish.prep_minutes,cook_minutes:dish.cook_minutes,servings:dish.servings,ingredients:dish.ingredients,instructions:dish.instructions,image_url:dish.image_url||dish.image||null}:null;return {family_id:currentFamilyId,dish_id:isCatalog||isPrivate?null:id,catalog_recipe_id:isCatalog?id:null,private_recipe_id:isPrivate?id:null,private_recipe_snapshot:snapshot,planned_for:item.day.iso,meal_slot:"dinner",servings:item.servings,created_by:currentUser.id};}));
     insertError=error;
   }
   button.disabled=false;
