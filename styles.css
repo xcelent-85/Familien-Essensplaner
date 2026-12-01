@@ -966,3 +966,12 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
 .shopping-market-open{border-style:dashed;background:#fcfcfa}
 .shopping-market-open .shopping-market-summary-main>strong{color:#626b61}
 @media(max-width:650px){.shopping-market-cards{grid-template-columns:1fr}.shopping-market-plan{padding:10px}.shopping-market-summary{padding:10px}}
+
+
+/* Alpha 0.4.4: klare Angebotslinks und getrennte Card-XTRA-Preiszeile */
+.offer-price-stack,.shopping-item-price-stack{display:grid;gap:3px;justify-items:end;align-content:center;min-width:max-content}
+.offer-price-stack .offer-price,.shopping-item-price-stack .shopping-item-price{display:block}
+.offer-card-price,.shopping-item-price-stack small{display:block;font-size:10px;line-height:1.35;color:#55745e;text-align:right;font-weight:650}
+.offer-source-link{display:inline-block;color:var(--green);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.offer-source-link:hover{color:var(--green-dark)}
+@media(max-width:520px){.offer-price-stack,.shopping-item-price-stack{min-width:0}.offer-card-price,.shopping-item-price-stack small{font-size:9px}.offer-detail-row{align-items:flex-start}}
