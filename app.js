@@ -613,10 +613,17 @@ async function generateWeeklySuggestions(){
     const queries=getRecipeOfferQueries(eligible);
     setLoading("Angebote für wichtige Zutaten werden bei den Prospektquellen gesucht …");
     message.textContent="Angebote für wichtige Zutaten werden geprüft …";
-    const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
-    if(error)throw error;
-    setLoading("Angebote werden ausgewertet und die passenden Märkte für die ganze Woche verglichen …");
-    const sources=Array.isArray(data?.results)?data.results:[];
+    let sources=[],offerSearchWarning="";
+    try{
+      const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
+      if(error)throw error;
+      sources=Array.isArray(data?.results)?data.results:[];
+      if(!sources.length)offerSearchWarning="Die Angebotsquellen haben aktuell keine auswertbaren Ergebnisse geliefert.";
+    }catch(offerError){
+      console.warn("Angebotssuche fehlgeschlagen; Wochenvorschläge werden ohne Angebotswertung erstellt:",offerError);
+      offerSearchWarning="Die Angebotssuche war gerade nicht verfügbar. Die Gerichte wurden deshalb ohne Angebotswertung ausgewählt.";
+    }
+    setLoading("Passende Gerichte werden zusammengestellt …");
     const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name)||candidate.publisherName||source.name||source.id,sourceScope:source.scope,sourceReachable:source.reachable})));
     const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
     weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount);
@@ -628,7 +635,7 @@ async function generateWeeklySuggestions(){
       return '<article class="week-suggestion-card"><div class="week-suggestion-card-main"><span class="week-suggestion-day">'+getWeekDates()[item.dayIndex].name+'</span><strong>'+escapeHtml(item.dish.title)+'</strong><small>'+escapeHtml(item.dish.category||"Familiengericht")+' · '+(Number(item.dish.prep_minutes)||0)+' Min. Vorbereitung · '+(Number(item.dish.cook_minutes)||0)+' Min. Garzeit</small><p><b>'+score+' % Angebots-Passung</b> · Hauptzutaten: '+escapeHtml(main)+'</p><small>Passende Märkte: '+escapeHtml(market)+'</small></div><span class="week-suggestion-score">'+score+' %</span></article>';
     }).join("")+'</div><p class="week-suggestion-footnote">Angebotsfunde sind Vorschläge aus Prospektquellen; regionale Verfügbarkeit bitte vor dem Einkauf prüfen. Die Vorschläge werden erst nach deiner Übernahme eingesetzt und erst mit „Wochenplan speichern“ dauerhaft gespeichert.</p><button type="button" class="button button-green" id="apply-week-suggestions">Vorschläge in den Wochenplan übernehmen</button>';
     const reachable=sources.filter(source=>source.reachable).length;
-    message.textContent=weekSuggestions.length+" passende Gerichte vorgeschlagen · "+queries.length+" wichtige Zutaten gesucht · "+reachable+" von "+sources.length+" Quellen erreichbar.";
+    message.textContent=weekSuggestions.length+" passende Gerichte vorgeschlagen · "+queries.length+" wichtige Zutaten gesucht · "+reachable+" von "+sources.length+" Quellen erreichbar."+(offerSearchWarning?" "+offerSearchWarning:"");
   }catch(error){console.error("Wochenvorschläge fehlgeschlagen:",error);message.textContent=error.message||"Die Wochenvorschläge konnten nicht erstellt werden.";}
   finally{setLoading("");button.disabled=false;button.removeAttribute("aria-busy");}
 }
