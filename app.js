@@ -541,6 +541,7 @@ function getRecipeOfferQueries(dishes){
   return [...frequency.values()].sort((a,b)=>b.weight-a.weight||b.count-a.count||a.name.localeCompare(b.name,"de")).slice(0,8).map(item=>item.name);
 }
 function offerReliability(candidate){
+  if(candidate.offerValidity?.status==="unclear")return 0.35;
   const regionality=String(candidate.regionality||"");
   if(regionality==="not_confirmed_for_neuruppin")return 0.3;
   if(regionality.includes("not_independently_verified"))return 0.8;
@@ -1042,6 +1043,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
       const matchedNames=sourceMatches.map(candidate=>escapeHtml(candidate.productName||"Unbenannt")+" (passt zu: "+escapeHtml((candidate.matchedIngredients||[]).join(", "))+")");
       return '<details class="source-diagnostic"><summary><strong>'+escapeHtml(source.name||source.id||"Quelle")+'</strong> · '+(source.reachable?"Erreichbar":"Nicht erreichbar")+' · '+count+' Produkte · '+sourceMatches.length+' Zutaten-Treffer</summary>'+(matchedNames.length?'<p><strong>Erkannte Treffer:</strong> '+matchedNames.join(" · ")+'</p>':'<p><strong>Erkannte Treffer:</strong> keine</p>')+(names.length?'<small><strong>Alle gelieferten Produktnamen:</strong> '+names.join(" · ")+'</small>':'<small>Keine Produktkandidaten geliefert</small>')+'</details>';
     }).join("");
+    results.insertAdjacentHTML("afterbegin",'<p class="notice">Zeitraum-Prüfung: '+offerDateResult.expiredCount+' abgelaufene und '+offerDateResult.upcomingCount+' noch nicht gültige Angebote ausgeblendet. Bei '+offerDateResult.unclearCount+' Angeboten ließ sich der Zeitraum nicht sicher erkennen; sie sind entsprechend gekennzeichnet und werden geringer gewichtet.</p>');
     results.insertAdjacentHTML("beforeend",'<details class="offer-diagnostics"><summary>Technische Quellenprüfung anzeigen</summary><p class="notice">Hier siehst du, welche Produktnamen die Angebotsquellen tatsächlich geliefert haben. Die Anzeige dient der Fehlersuche.</p>'+sourceDiagnostics+'</details>');
   }catch(error){
     console.error("Angebotssuche fehlgeschlagen:",error);
