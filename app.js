@@ -797,12 +797,13 @@ async function generateWeeklySuggestions(){
     const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
     weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount);
     if(weekSuggestions.length<weekDayCount)throw new Error("Es konnten nicht genügend unterschiedliche Gerichte vorgeschlagen werden.");
-    let weeklyRecommendationCandidates=candidates;
+    let weeklyRecommendationCandidates=candidates;let weeklyOfferDateStats=offerDateResult;
     const selectedWeekQueries=[...new Set(weekSuggestions.flatMap(selection=>dishIngredientRecords(selection.dish).map(item=>item.name)).filter(Boolean))];
     try{
       const weekOfferSources=await fetchOfferSourcesInBatches(zip,selectedWeekQueries,8);
       if(weekOfferSources.length){
         const weekOfferDateResult=enrichAndFilterOfferCandidates(weekOfferSources);
+        weeklyOfferDateStats=weekOfferDateResult;
         weeklyRecommendationCandidates=weekOfferDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceScope:candidate.sourceScope,sourceReachable:candidate.sourceReachable}));
         weekSuggestions=weekSuggestions.map(selection=>({...selection,score:scoreDishAgainstOffers(selection.dish,weeklyRecommendationCandidates)}));
       }else{
@@ -813,7 +814,7 @@ async function generateWeeklySuggestions(){
       offerSearchWarning+=(offerSearchWarning?" ":"")+"Die gezielte Angebotsprüfung war nicht verfügbar; die erste Auswertung wird verwendet.";
     }
     const weeklyMarketRecommendation=scoreWeeklyMarketSet(weekSuggestions,weeklyRecommendationCandidates);
-    lastWeeklyOfferSnapshot={zip,ingredientKey:offerIngredientSetKey(selectedWeekQueries),planKey:weekSuggestions.map(item=>getDishOptionValue(item.dish)).sort().join("|"),candidates:weeklyRecommendationCandidates,recommendation:weeklyMarketRecommendation,createdAt:Date.now()};
+    lastWeeklyOfferSnapshot={zip,ingredientKey:offerIngredientSetKey(selectedWeekQueries),planKey:weekSuggestions.map(item=>getDishOptionValue(item.dish)).sort().join("|"),candidates:weeklyRecommendationCandidates,dateStats:weeklyOfferDateStats,recommendation:weeklyMarketRecommendation,createdAt:Date.now()};
     const weeklyMarketLabel=weeklyMarketRecommendation.markets.length?weeklyMarketRecommendation.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
     results.innerHTML='<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.mainTotal+' Hauptzutaten mit passendem Angebot</p></section><div class="week-suggestion-heading><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
       const score=item.score.score,main=item.score.mainMatched.length?item.score.mainMatched.join(", "):"Noch kein passender Hauptzutaten-Treffer",market=item.score.markets.length?item.score.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
@@ -1188,7 +1189,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     const reusableSnapshot=lastWeeklyOfferSnapshot&&lastWeeklyOfferSnapshot.zip===zipInput&&lastWeeklyOfferSnapshot.planKey===currentShoppingPlanKey&&(Date.now()-lastWeeklyOfferSnapshot.createdAt)<30*60*1000;
     const sources=reusableSnapshot?[]:await fetchOfferSourcesInBatches(zipInput,searchQueries,8);
     offerStage="Angebotsdaten aufbereiten";
-    const offerDateResult=reusableSnapshot?null:enrichAndFilterOfferCandidates(sources);
+    const offerDateResult=reusableSnapshot?(lastWeeklyOfferSnapshot.dateStats||{expiredCount:0,upcomingCount:(lastWeeklyOfferSnapshot.candidates||[]).filter(x=>x.status==="upcoming").length,unclearCount:(lastWeeklyOfferSnapshot.candidates||[]).filter(x=>x.status==="unclear").length}):enrichAndFilterOfferCandidates(sources);
     const candidates=reusableSnapshot?lastWeeklyOfferSnapshot.candidates:offerDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceReachable:candidate.sourceReachable})).filter(candidate=>candidate.sourceName);
     offerStage="Zutaten den Angeboten zuordnen";
     const rawMatches=findOfferMatches(currentShoppingIngredients,candidates);
