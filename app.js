@@ -945,15 +945,12 @@ function renderShoppingList(reveal=true,useSavedPlan=false){
     });
   });
   const list=[...totals.values()].sort((a,b)=>a.name.localeCompare(b.name,"de"));
-  currentShoppingListItems=list;
   currentShoppingIngredients=list.map(item=>item.name);
   const activeShoppingKeys=new Set(list.map(item=>item.key));
   let removedStaleChecks=false;
   Object.keys(shoppingChecks).forEach(key=>{if(!activeShoppingKeys.has(key)){delete shoppingChecks[key];removedStaleChecks=true;}});
   if(removedStaleChecks)saveShoppingChecks();
   currentShoppingIngredientRecords=list.map(item=>({name:item.name,category:item.category||"complement"}));
-  const marketPlanContainer=$("#shopping-market-plan");
-  if(marketPlanContainer){marketPlanContainer.hidden=true;marketPlanContainer.innerHTML="";}
   const container=$("#shopping-list-items");
   container.innerHTML=list.length?list.map((item,index)=>{
     return '<label class="shopping-item"><input type="checkbox" data-shopping-item="'+index+'" data-shopping-key="'+escapeHtml(item.key)+'" '+(shoppingChecks[item.key]?"checked":"")+'><span><strong>'+escapeHtml(formatQuantity(item)+item.name)+'</strong><small>'+escapeHtml(item.days.join(", "))+'</small></span></label>';
@@ -977,13 +974,11 @@ function handleShoppingItemCheck(event){
   saveShoppingChecks();
 }
 $("#shopping-list-items").addEventListener("change",handleShoppingItemCheck);
-$("#shopping-market-plan").addEventListener("change",handleShoppingItemCheck);
 $("#week-grid").addEventListener("change",handleShoppingItemCheck);
 $("#create-shopping-list").addEventListener("click",renderShoppingList);
 
 let currentShoppingIngredients=[];
 let currentShoppingIngredientRecords=[];
-let currentShoppingListItems=[];
 let currentShoppingPlanKey="";
 function offerIngredientSetKey(values){return [...new Set((values||[]).map(normalizeOfferKey).filter(Boolean))].sort().join("|");}
 function normalizeOfferText(value){
@@ -1103,64 +1098,6 @@ function buildMerchantOfferSummary(matches,ingredientRecords=currentShoppingIngr
     return {...merchant,weightedCoverage:score};
   }).sort((a,b)=>b.weightedCoverage-a.weightedCoverage||b.ingredientCount-a.ingredientCount||(a.selectionTotal===null?1:b.selectionTotal===null?-1:a.selectionTotal-b.selectionTotal)||b.offers.length-a.offers.length||a.name.localeCompare(b.name,"de"));
 }
-function renderShoppingMarketPlan(recommendation,ingredientRecords,dayPlan){
-  const container=$("#shopping-market-plan");
-  if(!container)return;
-  const first=recommendation?.firstMarket;
-  if(!first){container.hidden=true;container.innerHTML="";return;}
-  const items=currentShoppingListItems||[];
-  const firstKeys=new Set((first.ingredientGroups||[]).map(group=>group.key));
-  const second=recommendation.secondMarket;
-  const secondKeys=new Set((recommendation.additionalGroups||[]).map(group=>group.key));
-  const assigned=new Set();
-  const firstItems=items.filter(item=>{
-    const key=normalizeOfferKey(item.name);
-    if(!firstKeys.has(key))return false;
-    assigned.add(key);return true;
-  });
-  const secondItems=items.filter(item=>{
-    const key=normalizeOfferKey(item.name);
-    if(assigned.has(key)||!secondKeys.has(key))return false;
-    assigned.add(key);return true;
-  });
-  const openItems=items.filter(item=>!assigned.has(normalizeOfferKey(item.name)));
-  const dayLabel=(market,keys)=>{
-    const matching=(dayPlan?.days||[]).filter(day=>(day.available||[]).some(match=>
-      canonicalFoodMerchant(match.sourceName||match.sourceId)===market&&
-      (match.matchedIngredients||[]).some(name=>keys.has(normalizeOfferKey(name)))
-    )).sort((a,b)=>new Date(a.day.date)-new Date(b.day.date));
-    if(!matching.length)return "";
-    if(dayPlan.reason?.startsWith("Mehrere Tage")&&matching.length>1){
-      const firstDay=matching[0].day,lastDay=matching[matching.length-1].day;
-      const short=item=>String(item.name||"").slice(0,2)+". "+String(new Date(item.date).getDate()).padStart(2,"0")+"."+String(new Date(item.date).getMonth()+1).padStart(2,"0")+".";
-      return " · "+short(firstDay)+"–"+short(lastDay);
-    }
-    const day=matching[0].day;
-    return " · "+day.name+", "+formatOfferDate(day.date);
-  };
-  const pricedOfferFor=(groups,key)=>groups.find(group=>group.key===key)?.offers?.find(offer=>
-    offer.price!==null&&offer.price!==undefined&&String(offer.price).trim()!==""&&Number.isFinite(Number(offer.price))&&Number(offer.price)>=0
-  );
-  const renderItems=(rows,groups)=>rows.map(item=>{
-    const quantity=item.amount===null?"":formatIngredientQuantity(item);
-    const key=escapeHtml(item.key);
-    const offer=pricedOfferFor(groups,normalizeOfferKey(item.name));
-    const price=offer?'<strong class="shopping-item-price">'+formatOfferPrice(offer)+'</strong>':'';
-    return '<label class="shopping-item"><input type="checkbox" data-shopping-key="'+key+'" '+(shoppingChecks[item.key]?"checked":"")+'><span class="shopping-item-copy"><strong>'+escapeHtml(quantity+item.name)+'</strong><small>'+escapeHtml((item.days||[]).join(", "))+'</small></span>'+price+'</label>';
-  }).join("");
-  const card=(number,market,rows,keys,groups,open)=>{
-    if(!rows.length)return "";
-    const label=number===0?"WEITERE ZUTATEN":number+". EINKAUF";
-    return '<details class="shopping-market-card"'+(open?' open':'')+'><summary class="shopping-market-summary"><span class="shopping-market-summary-main"><span class="shopping-market-step">'+label+'</span><strong>'+escapeHtml(market)+'</strong></span><span class="shopping-market-summary-meta">'+rows.length+' '+(rows.length===1?"Zutat":"Zutaten")+dayLabel(market,keys)+' <span class="shopping-market-chevron">⌄</span></span></summary><div class="shopping-market-items">'+renderItems(rows,groups)+'</div></details>';
-  };
-  const firstCard=card(1,first.name,firstItems,firstKeys,first.ingredientGroups,false);
-  const secondCard=second&&secondItems.length?card(2,second.name,secondItems,secondKeys,second.ingredientGroups,false):"";
-  const openCard=openItems.length?card(0,"Ohne passendes Angebot",openItems,new Set(),[],false).replace('class="shopping-market-card"','class="shopping-market-card shopping-market-open"'):"";
-  if(!firstCard&&!secondCard&&!openCard){container.hidden=true;container.innerHTML="";return;}
-  const mapped=firstItems.length+secondItems.length;
-  container.innerHTML='<div class="shopping-market-plan-heading"><div><p class="eyebrow">EINKAUFSLISTE</p><h3>Nach Märkten sortiert</h3></div><span>'+mapped+' von '+items.length+' Zutaten zugeordnet</span></div><p class="shopping-market-plan-note">Aufklappen, Preise prüfen und beim Einkauf abhaken. Der Händlervergleich bleibt separat.</p><div class="shopping-market-cards">'+firstCard+secondCard+openCard+'</div>';
-  container.hidden=false;
-}
 function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShoppingIngredientRecords){
   if(!merchants.length)return null;
   // Die Einkaufslisten-Einträge enthalten zunächst nur Name und Kategorie.
@@ -1253,7 +1190,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     message.textContent="Die Verbindung zum Angebotsdienst ist nicht verfügbar. Bitte Seite neu laden.";
     return;
   }
-  button.disabled=true;message.textContent="Angebote werden bei den angebundenen Märkten gesucht …";results.innerHTML="";const marketPlan=$("#shopping-market-plan");if(marketPlan){marketPlan.hidden=true;marketPlan.innerHTML="";}
+  button.disabled=true;message.textContent="Angebote werden bei den angebundenen Märkten gesucht …";results.innerHTML="";
   let offerStage="Suche vorbereiten";
   try{
     const zipInput=$("#offer-search-zip")?.value.trim()||"16816";
@@ -1296,7 +1233,6 @@ $("#search-meal-offers").addEventListener("click",async()=>{
           :escapeHtml(best.name)+" deckt "+best.ingredientCount+" Zutaten ab · Für einen zweiten Markt wurden keine Angebote gefunden";
       const recommendationNote="Beim Zwei-Märkte-Vergleich werden Zutaten nicht doppelt gezählt. Markt 2 wird auch dann angezeigt, wenn er keine zusätzlichen Zutaten beiträgt. Preise sind Vergleichswerte; Packungsgrößen und benötigte Mengen werden nicht berücksichtigt.";
       const shoppingDayPlan=buildShoppingDayPlan(matches,currentShoppingIngredientRecords);
-      renderShoppingMarketPlan(pair,currentShoppingIngredientRecords,shoppingDayPlan);
       const sameBestDays=shoppingDayPlan.days.length>1&&shoppingDayPlan.reason.startsWith("Mehrere Tage");
       const sortedShoppingDays=[...shoppingDayPlan.days].sort((a,b)=>new Date(a.day.date)-new Date(b.day.date));
       const shoppingDayDates=sameBestDays?(()=>{
