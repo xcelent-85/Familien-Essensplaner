@@ -1,4 +1,4 @@
-name: Alpha 0.2 Vorschau
+name: Alpha Vorschau 0.2 bis 0.4
 # Neue Ausführung mit frischem Pages-Artefakt (23.11.2026).
 
 on:
@@ -6,6 +6,7 @@ on:
     branches:
       - alpha-0.2
       - alpha-0.3
+      - alpha-0.4
   workflow_dispatch:
 
 permissions:
@@ -42,6 +43,18 @@ jobs:
         with:
           ref: alpha-0.3
           path: public/alpha-0.3
+
+      - name: Alpha 0.4 in separaten Unterordner auschecken
+        if: github.ref == 'refs/heads/alpha-0.4'
+        uses: actions/checkout@v4
+        with:
+          ref: alpha-0.4
+          path: public/alpha-0.4
+
+      - name: JavaScript-Syntax prüfen
+        run: |
+          node --check public/alpha-0.3/app.js
+          if [ -f public/alpha-0.4/app.js ]; then node --check public/alpha-0.4/app.js; fi
 
       - name: GitHub Pages konfigurieren
         uses: actions/configure-pages@v5
