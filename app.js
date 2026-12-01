@@ -942,7 +942,8 @@ function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShopp
     additionalIngredientCount:0,
     selectionTotal:null,
     selectionCurrency:null,
-    offerCount:first.offers.length
+    offerCount:first.offers.length,
+    weightedCoverage:scoreMarketCoverage(ingredientRecords,[first.name])
   };
   const covered=new Set(first.ingredientGroups.map(group=>group.key));
   const candidates=merchants.slice(1).map(merchant=>{
@@ -989,7 +990,8 @@ function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShopp
     additionalIngredientCount:second.additionalGroups.length,
     selectionTotal,
     selectionCurrency:currencies.length===1?currencies[0]:null,
-    offerCount:selectedOfferCount
+    offerCount:selectedOfferCount,
+    weightedCoverage:scoreMarketCoverage(ingredientRecords,[first.name,second.merchant.name])
   };
 }
 
@@ -1023,9 +1025,9 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     }else{
       const best=merchants[0];
       const topIngredientCount=best.ingredientCount;
-      const leaders=merchants.filter(merchant=>merchant.ingredientCount===topIngredientCount);
+      const leaders=merchants.filter(merchant=>Math.abs(merchant.weightedCoverage-best.weightedCoverage)<0.000001);
       const summaryText=leaders.length>1
-        ?'Gemeinsam größte Zutatenabdeckung: '+leaders.map(merchant=>merchant.name).join(' und ')+' decken jeweils '+topIngredientCount+' von '+currentShoppingIngredients.length+' Zutaten ab. '+best.name+' wird bei gleicher Abdeckung '+(best.selectionTotal!==null?'wegen der günstigsten berechenbaren Auswahl':'wegen der höheren Angebotszahl')+' hervorgehoben.'
+        ?'Gemeinsam größte Zutatenabdeckung: '+leaders.map(merchant=>merchant.name).join(' und ')+' erreichen jeweils '+Math.round(best.weightedCoverage*100)+' % gewichtete Abdeckung. '+best.name+' wird bei gleicher Abdeckung '+(best.selectionTotal!==null?'wegen der günstigsten berechenbaren Auswahl':'wegen der höheren Angebotszahl')+' hervorgehoben.'
         :'Hier gibt es die größte Abdeckung eurer Einkaufsliste: '+best.ingredientCount+' von '+currentShoppingIngredients.length+' Zutaten mit '+best.offers.length+' unterschiedlichen Angebotsvorschlägen.';
       const pair=buildTwoMerchantRecommendation(merchants,currentShoppingIngredientRecords);
       const oneMarketDetail=best.selectionTotal!==null?best.selectionTotal.toLocaleString("de-DE",{style:"currency",currency:best.selectionCurrency||"EUR"}):"nicht vollständig berechenbar";
