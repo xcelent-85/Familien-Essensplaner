@@ -532,6 +532,20 @@ function extractCandidates(html: string, source: StoreSource) {
 
 
 
+async function mapWithConcurrency<T, R>(items: T[], limit: number, mapper: (item: T) => Promise<R>): Promise<R[]> {
+  const output = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      output[index] = await mapper(items[index]);
+    }
+  });
+  await Promise.all(workers);
+  return output;
+}
+
 type KaufdaLocation = { zip: string; city: string; lat: number; lng: number };
 
 async function resolveKaufdaLocation(zipInput: string): Promise<KaufdaLocation> {
@@ -688,7 +702,7 @@ Deno.serve(async (req: Request) => {
   try {
     const location = await resolveKaufdaLocation(zip);
     const kaufdaQueries = queries.length ? queries : [];
-    const kaufdaBatches = await Promise.all(kaufdaQueries.map(async (query) => {
+    const kaufdaBatches = await mapWithConcurrency(kaufdaQueries, 3, async (query) => {
       try {
         return { query, ...(await fetchKaufdaCandidates(query, location)), reachable: true, error: null };
       } catch (error) {
@@ -729,7 +743,7 @@ Deno.serve(async (req: Request) => {
     };
   }
 
-  const results = await Promise.all(SOURCES.map(async (source) => {
+  const results = await mapWithConcurrency(SOURCES, 5, async (source) => {
     try {
       const response = await fetch(source.url, {
         headers: {
