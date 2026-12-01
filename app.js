@@ -51,7 +51,7 @@ function getOfferValidityInfo(candidate,sourceValidityText=""){
  return {status:"unclear",from:null,until:null,label:"Zeitraum nicht eindeutig"};
 }
 function enrichAndFilterOfferCandidates(sources){
- const all=(Array.isArray(sources)?sources:[]).flatMap(source=>(source.candidates||[]).map(candidate=>{const validity=getOfferValidityInfo(candidate,source.validityText||"");return {...candidate,sourceName:candidate.publisherName||source.name||candidate.sourceId,sourceScope:source.scope,sourceReachable:source.reachable,sourceValidityText:source.validityText||"",offerValidity:validity,status:validity.status};}));
+ const all=(Array.isArray(sources)?sources:[]).flatMap(source=>(source.candidates||[]).map(candidate=>{const sourceDateText=[source.validityText,source.preview,source.title].filter(Boolean).join(" ");const validity=getOfferValidityInfo(candidate,sourceDateText);return {...candidate,sourceName:candidate.publisherName||source.name||candidate.sourceId,sourceScope:source.scope,sourceReachable:source.reachable,sourceValidityText:source.validityText||"",offerValidity:validity,status:validity.status};}));
  return {candidates:all.filter(x=>x.status==="active"||x.status==="unclear"),expiredCount:all.filter(x=>x.status==="expired").length,upcomingCount:all.filter(x=>x.status==="upcoming").length,unclearCount:all.filter(x=>x.status==="unclear").length};
 }
 
@@ -732,6 +732,10 @@ async function fetchOfferSourcesInBatches(zip,queries,batchSize=8){
       target.candidates.push(...(Array.isArray(source.candidates)?source.candidates:[]));
       if(source.checkedAt)target.checkedAt=source.checkedAt;
       if(source.location)target.location=source.location;
+      const validityTexts=[target.validityText,source.validityText].filter(Boolean);
+      if(validityTexts.length)target.validityText=[...new Set(validityTexts)].join(" · ");
+      const previews=[target.preview,source.preview].filter(Boolean);
+      if(previews.length)target.preview=[...new Set(previews)].join(" · ").slice(0,5000);
       if(source.error&&!target.error)target.error=source.error;
     });
   }
