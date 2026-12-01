@@ -1241,7 +1241,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     message.textContent="Die Verbindung zum Angebotsdienst ist nicht verfügbar. Bitte Seite neu laden.";
     return;
   }
-  button.disabled=true;message.textContent="Angebote werden bei den angebundenen Märkten gesucht …";results.innerHTML="";
+  button.disabled=true;message.textContent="Angebote werden bei den angebundenen Märkten gesucht …";results.innerHTML="";const marketPlan=$("#shopping-market-plan");if(marketPlan){marketPlan.hidden=true;marketPlan.innerHTML="";}
   let offerStage="Suche vorbereiten";
   try{
     const zipInput=$("#offer-search-zip")?.value.trim()||"16816";
