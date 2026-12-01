@@ -35,7 +35,7 @@ function parseGermanOfferDateRange(text,today=new Date()){
 }
 function getOfferValidityInfo(candidate,sourceValidityText=""){
  const n=new Date(),today=new Date(n.getFullYear(),n.getMonth(),n.getDate());
- // Nur echte Angebotsgültigkeit verwenden; Veröffentlichungsdaten sind kein sicherer Verkaufszeitraum.
+ // Einkaufstage vergleichen lokale ISO-Kalendertage; zukünftige Angebotszeiträume bleiben planbar.
  let from=parseOfferDate(candidate.validFrom),until=parseOfferDate(candidate.validUntil)||parseOfferDate(candidate.validityEnd)||parseOfferDate(candidate.until);
  const text=[candidate.validityText,candidate.context,candidate.description,candidate.offerPeriod,sourceValidityText].filter(Boolean).join(" ");
  const range=parseGermanOfferDateRange(text,today);
