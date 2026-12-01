@@ -205,14 +205,15 @@ function pageText(html: string): string {
 
 function getValidity(text: string): string | null {
   const patterns = [
-    /gültig\s+bis\s+(\d{1,2}\.\d{1,2}\.\d{4})/i,
-    /gültig\s+(?:vom\s+)?([^.;]{5,90}?\s+bis\s+[^.;]{5,90})/i,
-    /gültig\s+ab\s+([^.;]{5,70})/i,
+    /gültig\s+bis\s+(\d{1,2}\.\d{1,2}\.\d{2,4})/i,
+    /gültig\s+(?:vom\s+)?([^.;]{5,120}?\s+bis\s+[^.;]{5,120})/i,
+    /((?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?\s*)?\d{1,2}\.\d{1,2}\.(?:\d{2,4})?\s*(?:bis|[-–—])\s*(?:(?:Mo|Di|Mi|Do|Fr|Sa|So)\.?\s*)?\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)/i,
+    /gültig\s+ab\s+(\d{1,2}\.\d{1,2}\.\d{2,4})/i,
     /(Mo\.?\s*\d{1,2}\.\d{1,2}\.\s*-\s*Sa\.?\s*\d{1,2}\.\d{1,2}\.\d{4})/i,
   ];
   for (const pattern of patterns) {
     const match = text.match(pattern);
-    if (match) return match[1].replace(/\s+/g, " ").trim();
+    if (match) return (match[1] ?? match[0]).replace(/\s+/g, " ").trim();
   }
   return null;
 }
@@ -290,6 +291,7 @@ function extractHeadingCandidates(html: string, source: StoreSource) {
       price: roundPrice(price),
       currency: "EUR",
       context: block.slice(0, 240),
+      validityText: getValidity(block),
       sourceId: source.id,
       sourceUrl: source.url,
       extractionMethod: source.id.endsWith("-meinprospekt") ? "meinprospekt_heading_card_candidate" : "heading_card_candidate",
@@ -374,6 +376,7 @@ function extractKauflandLinkCandidates(html: string, source: StoreSource) {
       ...(quantityCondition ? { quantityCondition, requiresMultiplePurchase: true } : {}),
       currency: "EUR",
       context: text,
+      validityText: getValidity(text),
       sourceId: source.id,
       sourceUrl: source.url,
       extractionMethod: "kaufland_offer_link",
@@ -494,6 +497,7 @@ function extractNettoMeinProspektOfferGridCandidates(html: string, source: Store
       price: roundPrice(price),
       currency: "EUR",
       context: cleanText(card).slice(0, 240),
+      validityText: getValidity(cardText),
       sourceId: source.id,
       sourceUrl: source.url,
       extractionMethod: "meinprospekt_offergrid_card",
