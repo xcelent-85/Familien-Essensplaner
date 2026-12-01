@@ -602,17 +602,20 @@ function scoreWeeklyMarketSet(weeklySelections,candidates){
       if(!key)return;
       const current=ingredients.get(key)||{name:item.name,category,byMarket:new Map()};
       if(category==="main"||(category==="complement"&&current.category==="pantry"))current.category=category;
-      findOfferMatches([item.name],candidates).forEach(match=>{
-        const market=match.sourceName||match.sourceId||"Angebotsquelle";
-        current.byMarket.set(market,Math.max(current.byMarket.get(market)||0,offerReliability(match)));
-      });
       ingredients.set(key,current);
     });
   });
-  const records=[...ingredients.values()],ranked=rankIngredientMarketSets(records),best=ranked[0]||{set:[],score:0};
-  const covered=records.filter(item=>best.set.some(market=>((item.byMarket instanceof Map ? item.byMarket.get(market) : 0)||0)>0));
+  const records=[...ingredients.values()];
+  const matches=deduplicateOfferMatches(findOfferMatches(records.map(item=>item.name),candidates));
+  const merchants=buildMerchantOfferSummary(matches,records);
+  const recommendation=buildTwoMerchantRecommendation(merchants,records);
+  const markets=[recommendation?.firstMarket?.name,recommendation?.secondMarket?.name].filter(Boolean);
+  const covered=records.filter(record=>matches.some(match=>{
+    const market=canonicalFoodMerchant(match.sourceName||match.sourceId);
+    return markets.includes(market)&&(match.matchedIngredients||[]).some(name=>normalizeOfferKey(name)===normalizeOfferKey(record.name));
+  }));
   const mainTotal=records.filter(item=>item.category==="main").length;
-  return {markets:best.set,score:Math.round(best.score*100),coveredCount:covered.length,totalCount:records.length,mainCovered:covered.filter(item=>item.category==="main").length,mainTotal};
+  return {markets,score:Math.round((recommendation?.weightedCoverage||0)*100),coveredCount:covered.length,totalCount:records.length,mainCovered:covered.filter(item=>item.category==="main").length,mainTotal};
 }
 function selectWeeklyDishes(dishes,offerScores,count){
   const pool=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
@@ -631,6 +634,36 @@ function selectWeeklyDishes(dishes,offerScores,count){
   return selected;
 }
 let weekSuggestions=[];
+async function fetchOfferSourcesInBatches(zip,queries,batchSize=8){
+  const unique=[...new Set((queries||[]).map(value=>String(value||"").trim()).filter(Boolean))];
+  const merged=new Map();
+  for(let offset=0;offset<unique.length;offset+=batchSize){
+    const batch=unique.slice(offset,offset+batchSize);
+    const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries:batch}});
+    if(error)throw error;
+    const results=Array.isArray(data?.results)?data.results:[];
+    results.forEach(source=>{
+      const key=String(source.id||source.name||("source-"+merged.size));
+      if(!merged.has(key))merged.set(key,{...source,candidates:[]});
+      const target=merged.get(key);
+      target.reachable=Boolean(target.reachable||source.reachable);
+      target.candidates.push(...(Array.isArray(source.candidates)?source.candidates:[]));
+      if(source.checkedAt)target.checkedAt=source.checkedAt;
+      if(source.location)target.location=source.location;
+      if(source.error&&!target.error)target.error=source.error;
+    });
+  }
+  return [...merged.values()].map(source=>{
+    const seen=new Set();
+    source.candidates=source.candidates.filter(candidate=>{
+      const key=[candidate.sourceId,candidate.productName||candidate.name,candidate.price,candidate.currency,candidate.sourceUrl,candidate.retailerId].map(value=>String(value??"").toLocaleLowerCase("de-DE")).join("|");
+      if(seen.has(key))return false;
+      seen.add(key);return true;
+    });
+    source.candidateCount=source.candidates.length;
+    return source;
+  });
+}
 async function generateWeeklySuggestions(){
   const button=$("#generate-week-suggestions"),message=$("#week-message"),results=$("#week-suggestion-results");
   if(!supabaseClient){message.textContent="Der Angebotsdienst ist nicht erreichbar. Bitte Seite neu laden.";return;}
@@ -650,9 +683,7 @@ async function generateWeeklySuggestions(){
     message.textContent="Angebote für wichtige Zutaten werden geprüft …";
     let sources=[],offerSearchWarning="";
     try{
-      const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
-      if(error)throw error;
-      sources=Array.isArray(data?.results)?data.results:[];
+      sources=await fetchOfferSourcesInBatches(zip,queries,8);
       if(!sources.length)offerSearchWarning="Die Angebotsquellen haben aktuell keine auswertbaren Ergebnisse geliefert.";
     }catch(offerError){
       console.warn("Angebotssuche fehlgeschlagen; Wochenvorschläge werden ohne Angebotswertung erstellt:",offerError);
@@ -666,12 +697,11 @@ async function generateWeeklySuggestions(){
     let weeklyRecommendationCandidates=candidates;
     const selectedWeekQueries=[...new Set(weekSuggestions.flatMap(selection=>dishIngredientRecords(selection.dish).map(item=>item.name)).filter(Boolean))];
     try{
-      const {data:weekOfferData,error:weekOfferError}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries:selectedWeekQueries}});
-      if(weekOfferError)throw weekOfferError;
-      const weekOfferSources=Array.isArray(weekOfferData?.results)?weekOfferData.results:[];
+      const weekOfferSources=await fetchOfferSourcesInBatches(zip,selectedWeekQueries,8);
       if(weekOfferSources.length){
         const weekOfferDateResult=enrichAndFilterOfferCandidates(weekOfferSources);
         weeklyRecommendationCandidates=weekOfferDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceScope:candidate.sourceScope,sourceReachable:candidate.sourceReachable}));
+        weekSuggestions=weekSuggestions.map(selection=>({...selection,score:scoreDishAgainstOffers(selection.dish,weeklyRecommendationCandidates)}));
       }else{
         offerSearchWarning+=(offerSearchWarning?" ":"")+"Die gezielte Angebotsprüfung für die ausgewählte Woche lieferte keine Ergebnisse; die erste Auswertung wird verwendet.";
       }
@@ -1047,10 +1077,8 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     if(!/^\d{5}$/.test(zipInput)){message.textContent="Bitte eine gültige fünfstellige Postleitzahl eingeben.";button.disabled=false;return;}
     offerStage="Angebotsdienst aufrufen";
     const searchQueries=[...new Set(currentShoppingIngredients.map(value=>String(value||"").trim()).filter(Boolean))];
-    const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip:zipInput,queries:searchQueries}});
-    if(error)throw error;
+    const sources=await fetchOfferSourcesInBatches(zipInput,searchQueries,8);
     offerStage="Angebotsdaten aufbereiten";
-    const sources=Array.isArray(data?.results)?data.results:[];
     const offerDateResult=enrichAndFilterOfferCandidates(sources);
     const candidates=offerDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceReachable:candidate.sourceReachable})).filter(candidate=>candidate.sourceName);
     offerStage="Zutaten den Angeboten zuordnen";
