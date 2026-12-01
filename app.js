@@ -518,11 +518,13 @@ async function loadWeekPlan(){
 }
 const PANTRY_INGREDIENT_PATTERN=/\b(?:mehl|öl|olivenöl|sonnenblumenöl|salz|pfeffer|zucker|paprikapulver|currypulver|oregano|basilikum|thymian|muskat|zimt|essig|brühe|gemüsebrühe|wasser|hefeflocken)\b/i;
 const MAIN_INGREDIENT_PATTERN=/\b(?:hackfleisch\w*|rinderhack\w*|hahnchen\w*|huhn\w*|pute\w*|schwein\w*|schnitzel\w*|rindfleisch\w*|gulasch\w*|wurst\w*|bratwurst\w*|würstchen\w*|speck\w*|schinken\w*|lachs\w*|fisch\w*|thunfisch\w*|kabeljau\w*|forelle\w*|garnelen\w*|tofu|halloumi|feta|mozzarella|eier?|ei)\b/i;
+// Gemüsegerichte: Das titelgebende Gemüse zählt als Hauptzutat, nicht nur als Beilage.
 function cleanIngredientName(line){return parseShoppingIngredient(line,1).name.trim();}
 function ingredientImportance(ingredient,dish){
   const value=normalizeOfferText(ingredient),title=normalizeOfferText(dish.title);
   if(PANTRY_INGREDIENT_PATTERN.test(value))return "pantry";
   if(MAIN_INGREDIENT_PATTERN.test(value))return "main";
+  if(/(?:blumenkohl|brokkoli|zucchini|aubergine|kürbis|champignon|pilz)/.test(value)&&title.includes(value))return "main";
   if(/kartoffel/.test(value)&&/kartoffel|gratin|wedges|pommes|eintopf|bauernomelett/.test(title))return "main";
   if(/(?:reis|nudel|spaghetti|penne|gnocchi|lasagneplatten|tortilla)/.test(value)&&/(?:reis|nudel|pasta|spaghetti|penne|gnocchi|lasagne|wrap|tortilla|bowl)/.test(title))return "main";
   if(/(?:käse|kaese|sahne|kokosmilch|joghurt|quark)/.test(value)&&/(?:käse|kaese|feta|carbonara|käsesuppe|kaesesuppe)/.test(title))return "main";
@@ -637,6 +639,7 @@ function selectWeeklyDishes(dishes,offerScores,count){
   return selected;
 }
 let weekSuggestions=[];
+let lastWeeklyOfferSnapshot=null;
 async function fetchOfferSourcesInBatches(zip,queries,batchSize=8){
   const unique=[...new Set((queries||[]).map(value=>String(value||"").trim()).filter(Boolean))];
   const merged=new Map();
@@ -712,6 +715,7 @@ async function generateWeeklySuggestions(){
       console.warn("Gezielte Wochen-Angebotsprüfung fehlgeschlagen:",weekOfferError);
       offerSearchWarning+=(offerSearchWarning?" ":"")+"Die gezielte Angebotsprüfung war nicht verfügbar; die erste Auswertung wird verwendet.";
     }
+    lastWeeklyOfferSnapshot={zip,ingredientKey:selectedWeekQueries.map(normalizeOfferKey).sort().join("|"),candidates:weeklyRecommendationCandidates,createdAt:Date.now()};
     const weeklyMarketRecommendation=scoreWeeklyMarketSet(weekSuggestions,weeklyRecommendationCandidates);
     const weeklyMarketLabel=weeklyMarketRecommendation.markets.length?weeklyMarketRecommendation.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
     results.innerHTML='<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.mainTotal+' Hauptzutaten mit passendem Angebot</p></section><div class="week-suggestion-heading><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
@@ -1080,10 +1084,12 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     if(!/^\d{5}$/.test(zipInput)){message.textContent="Bitte eine gültige fünfstellige Postleitzahl eingeben.";button.disabled=false;return;}
     offerStage="Angebotsdienst aufrufen";
     const searchQueries=[...new Set(currentShoppingIngredients.map(value=>String(value||"").trim()).filter(Boolean))];
-    const sources=await fetchOfferSourcesInBatches(zipInput,searchQueries,8);
+    const searchKey=searchQueries.map(normalizeOfferKey).sort().join("|");
+    const reusableSnapshot=lastWeeklyOfferSnapshot&&lastWeeklyOfferSnapshot.zip===zipInput&&lastWeeklyOfferSnapshot.ingredientKey===searchKey&&(Date.now()-lastWeeklyOfferSnapshot.createdAt)<30*60*1000;
+    const sources=reusableSnapshot?[]:await fetchOfferSourcesInBatches(zipInput,searchQueries,8);
     offerStage="Angebotsdaten aufbereiten";
-    const offerDateResult=enrichAndFilterOfferCandidates(sources);
-    const candidates=offerDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceReachable:candidate.sourceReachable})).filter(candidate=>candidate.sourceName);
+    const offerDateResult=reusableSnapshot?null:enrichAndFilterOfferCandidates(sources);
+    const candidates=reusableSnapshot?lastWeeklyOfferSnapshot.candidates:offerDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceReachable:candidate.sourceReachable})).filter(candidate=>candidate.sourceName);
     offerStage="Zutaten den Angeboten zuordnen";
     const rawMatches=findOfferMatches(currentShoppingIngredients,candidates);
     const matches=deduplicateOfferMatches(rawMatches);
