@@ -1015,19 +1015,24 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     return;
   }
   button.disabled=true;message.textContent="Angebote werden bei den angebundenen Märkten gesucht …";results.innerHTML="";
+  let offerStage="Suche vorbereiten";
   try{
     const zipInput=$("#offer-search-zip")?.value.trim()||"16816";
     if(!/^\d{5}$/.test(zipInput)){message.textContent="Bitte eine gültige fünfstellige Postleitzahl eingeben.";button.disabled=false;return;}
+    offerStage="Angebotsdienst aufrufen";
     const searchQueries=[...new Set(currentShoppingIngredients.map(value=>String(value||"").trim()).filter(Boolean))];
     const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip:zipInput,queries:searchQueries}});
     if(error)throw error;
+    offerStage="Angebotsdaten aufbereiten";
     const sources=Array.isArray(data?.results)?data.results:[];
     const offerDateResult=enrichAndFilterOfferCandidates(sources);
     const candidates=offerDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceReachable:candidate.sourceReachable})).filter(candidate=>candidate.sourceName);
+    offerStage="Zutaten den Angeboten zuordnen";
     const rawMatches=findOfferMatches(currentShoppingIngredients,candidates);
     const matches=deduplicateOfferMatches(rawMatches);
     currentSearchMatches=matches;
     const savedKeys=new Set(savedOffers.map(offer=>offer.key||[offer.store,offer.product,offer.price,offer.currency||"EUR",offer.size||""].map(normalizeOfferKey).join("|")));
+    offerStage="Marktübersicht aufbauen";
     const merchants=buildMerchantOfferSummary(matches,currentShoppingIngredientRecords);
     if(!matches.length){
       results.innerHTML='<p class="notice">Bei den aktuell geprüften Angebotsquellen wurde kein eindeutiger Treffer für eure Zutaten gefunden. Das bedeutet nicht, dass die Produkte nicht im Markt erhältlich sind.</p>';
@@ -1078,8 +1083,8 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     results.insertAdjacentHTML("afterbegin",'<p class="notice">Zeitraum-Prüfung: '+offerDateResult.expiredCount+' abgelaufene und '+offerDateResult.upcomingCount+' noch nicht gültige Angebote ausgeblendet. Bei '+offerDateResult.unclearCount+' Angeboten ließ sich der Zeitraum nicht sicher erkennen; sie sind entsprechend gekennzeichnet und werden geringer gewichtet.</p>');
     results.insertAdjacentHTML("beforeend",'<details class="offer-diagnostics"><summary>Technische Quellenprüfung anzeigen</summary><p class="notice">Hier siehst du, welche Produktnamen die Angebotsquellen tatsächlich geliefert haben. Die Anzeige dient der Fehlersuche.</p>'+sourceDiagnostics+'</details>');
   }catch(error){
-    console.error("Angebotssuche fehlgeschlagen:",error);
-    message.textContent="Angebotssuche fehlgeschlagen: "+(error?.message||"Unbekannter Fehler");
+    console.error("Angebotssuche fehlgeschlagen in Phase '"+offerStage+"':",error);
+    message.textContent="Angebotssuche fehlgeschlagen ("+offerStage+"): "+(error?.message||"Unbekannter Fehler");
   }finally{button.disabled=false;}
 });
 
