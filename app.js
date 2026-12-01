@@ -694,9 +694,24 @@ async function generateWeeklySuggestions(){
     const queries=getRecipeOfferQueries(eligible);
     setLoading("Angebote für wichtige Zutaten werden bei den Prospektquellen gesucht …");
     message.textContent="Angebote für wichtige Zutaten werden geprüft …";
-    const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
-    if(error)throw error;
-    setLoading("Angebote werden ausgewertet und die passenden Märkte für die ganze Woche verglichen …");
+    let data=null,offerLookupWarning="";
+    const offerLookup=supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
+    const offerResponse=await Promise.race([
+      offerLookup.then(result=>({result})).catch(error=>({failure:error})),
+      new Promise(resolve=>setTimeout(()=>resolve({timeout:true}),25000))
+    ]);
+    if(offerResponse.timeout){
+      offerLookupWarning="Die Angebotsquellen haben nicht rechtzeitig geantwortet. Die Vorschläge wurden deshalb ohne bestätigte Angebotsdaten erstellt.";
+    }else if(offerResponse.failure){
+      console.warn("Angebotsabfrage fehlgeschlagen; Wochenplanung läuft ohne Angebotsdaten weiter:",offerResponse.failure);
+      offerLookupWarning="Die Angebotsabfrage ist derzeit nicht verfügbar. Die Vorschläge wurden ohne bestätigte Angebotsdaten erstellt.";
+    }else if(offerResponse.result?.error){
+      console.warn("Angebotsabfrage fehlgeschlagen; Wochenplanung läuft ohne Angebotsdaten weiter:",offerResponse.result.error);
+      offerLookupWarning="Die Angebotsabfrage ist derzeit nicht verfügbar. Die Vorschläge wurden ohne bestätigte Angebotsdaten erstellt.";
+    }else{
+      data=offerResponse.result?.data||null;
+    }
+    setLoading("Gerichte werden ausgewählt und nach Abwechslung sowie verfügbaren Angeboten bewertet …");
     const sources=Array.isArray(data?.results)?data.results:[];
     const planningDates=getWeekDates(weekDayCount);
     const offerWindowDates=getWeekDates(7);
@@ -720,7 +735,7 @@ async function generateWeeklySuggestions(){
     const candidateCount=candidates.length;
     const period=planningDates[0].date.toLocaleDateString("de-DE")+"–"+planningDates[planningDates.length-1].date.toLocaleDateString("de-DE");
     const sourceHint=candidateCount?" "+candidateCount+" passende Angebotskandidaten für den Planungszeitraum "+period+".":" Für diesen Zeitraum wurden keine passenden Angebotskandidaten gefunden; die Gerichte wurden deshalb nach Abwechslung und Vorbereitungszeit ausgewählt.";
-    message.textContent=weekSuggestions.length+" passende Gerichte vorgeschlagen · "+queries.length+" Zutaten gesucht · "+reachable+" von "+sources.length+" Quellen erreichbar."+sourceHint;
+    message.textContent=weekSuggestions.length+" passende Gerichte vorgeschlagen · "+queries.length+" Zutaten gesucht · "+reachable+" von "+sources.length+" Quellen erreichbar."+sourceHint+(offerLookupWarning?" "+offerLookupWarning:"");
   }catch(error){console.error("Wochenvorschläge fehlgeschlagen:",error);message.textContent=error.message||"Die Wochenvorschläge konnten nicht erstellt werden.";}
   finally{setLoading("");button.disabled=false;button.removeAttribute("aria-busy");}
 }
