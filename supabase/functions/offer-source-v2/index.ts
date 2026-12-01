@@ -697,7 +697,7 @@ Deno.serve(async (req: Request) => {
   const queries = [...new Set([
     ...requestUrl.searchParams.getAll("q"),
     ...bodyQueries.filter((value: unknown): value is string => typeof value === "string"),
-  ].map((value) => value.trim()).filter(Boolean))].slice(0, 8);
+  ].map((value) => value.trim()).filter(Boolean))].slice(0, 30);
   let kaufdaResult: Record<string, unknown>;
   try {
     const location = await resolveKaufdaLocation(zip);
