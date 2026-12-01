@@ -35,7 +35,8 @@ function parseGermanOfferDateRange(text,today=new Date()){
 }
 function getOfferValidityInfo(candidate,sourceValidityText=""){
  const n=new Date(),today=new Date(n.getFullYear(),n.getMonth(),n.getDate());
- let from=parseOfferDate(candidate.validFrom)||parseOfferDate(candidate.publishedFrom),until=parseOfferDate(candidate.validUntil)||parseOfferDate(candidate.publishedUntil)||parseOfferDate(candidate.validityEnd)||parseOfferDate(candidate.until);
+ // Nur echte Angebotsgültigkeit verwenden; Veröffentlichungsdaten sind kein sicherer Verkaufszeitraum.
+ let from=parseOfferDate(candidate.validFrom),until=parseOfferDate(candidate.validUntil)||parseOfferDate(candidate.validityEnd)||parseOfferDate(candidate.until);
  const text=[candidate.validityText,candidate.context,candidate.description,candidate.offerPeriod,sourceValidityText].filter(Boolean).join(" ");
  const range=parseGermanOfferDateRange(text,today);
  if(range){if(!from)from=range.from;if(!until)until=range.until;}
@@ -54,7 +55,7 @@ function getOfferValidityInfo(candidate,sourceValidityText=""){
 }
 function enrichAndFilterOfferCandidates(sources){
  const all=(Array.isArray(sources)?sources:[]).flatMap(source=>(source.candidates||[]).map(candidate=>{const sourceDateText=[source.validityText,source.preview,source.title].filter(Boolean).join(" ");const validity=getOfferValidityInfo(candidate,sourceDateText);return {...candidate,sourceName:candidate.publisherName||source.name||candidate.sourceId,sourceScope:source.scope,sourceReachable:source.reachable,sourceValidityText:source.validityText||"",offerValidity:validity,status:validity.status};}));
- return {candidates:all.filter(x=>x.status==="active"||x.status==="unclear"),expiredCount:all.filter(x=>x.status==="expired").length,upcomingCount:all.filter(x=>x.status==="upcoming").length,unclearCount:all.filter(x=>x.status==="unclear").length};
+ return {candidates:all.filter(x=>x.status!=="expired"),expiredCount:all.filter(x=>x.status==="expired").length,upcomingCount:all.filter(x=>x.status==="upcoming").length,unclearCount:all.filter(x=>x.status==="unclear").length};
 }
 
 const buildVersionElement=document.querySelector("#app-build-version");
@@ -629,12 +630,12 @@ function rankIngredientMarketSets(ingredients){
 }
 function buildShoppingDayPlan(matches,ingredientRecords,days=getWeekDates()){
  const records=ingredientRecords||[];
- const datedMatches=(matches||[]).filter(match=>match.offerValidity?.status==="active");
+ const datedMatches=(matches||[]).filter(match=>["active","upcoming"].includes(match.offerValidity?.status));
  const unclearCount=(matches||[]).filter(match=>match.offerValidity?.status==="unclear").length;
  const evaluate=day=>{
   const date=day.iso;
   const available=datedMatches.filter(match=>{
-   const from=match.offerValidity?.from,until=match.offerValidity?.until;
+   const from=offerDateStorageValue(match.offerValidity?.from),until=offerDateStorageValue(match.offerValidity?.until);
    return (!from||date>=from)&&(!until||date<=until);
   });
   const coverage=new Map();
