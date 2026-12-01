@@ -1,4 +1,4 @@
-const APP_BUILD_ID="2026-12-01.42";
+const APP_BUILD_ID="2026-12-01.40";
 const buildVersionElement=document.querySelector("#app-build-version");
 if(buildVersionElement)buildVersionElement.textContent="Version "+APP_BUILD_ID+" · geladen "+new Date().toLocaleString("de-DE");
 const starterDishes = [
@@ -579,95 +579,14 @@ function scoreWeeklyMarketSet(weeklySelections,candidates){
   const covered=[...ingredients.values()].filter(item=>best.set.some(market=>(item.byMarket.get(market)||0)>0));
   return {markets:best.set,score:Math.round(best.score*100),coveredCount:covered.length,totalCount:ingredients.size,mainCovered:covered.filter(item=>item.category==="main").length};
 }
-function parseOfferDate(value,referenceDate){
-  if(value===null||value===undefined||value==="")return null;
-  if(typeof value==="number"||(typeof value==="string"&&/^\d{10,13}$/.test(value))){
-    const numeric=Number(value);const date=new Date(numeric<1e12?numeric*1000:numeric);return Number.isNaN(date.getTime())?null:date;
-  }
-  const text=String(value).trim();
-  const german=text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
-  if(german)return new Date(Number(german[3]),Number(german[2])-1,Number(german[1]),23,59,59);
-  const shortGerman=text.match(/^(\d{1,2})\.(\d{1,2})\.?$/);
-  if(shortGerman&&referenceDate){
-    let year=referenceDate.getFullYear(),month=Number(shortGerman[2])-1;
-    if(month<referenceDate.getMonth()-6)year++;
-    if(month>referenceDate.getMonth()+6)year--;
-    return new Date(year,month,Number(shortGerman[1]),23,59,59);
-  }
-  const parsed=Date.parse(text);return Number.isNaN(parsed.getTime())?null:new Date(parsed);
-}
-function getCandidateOfferPeriod(candidate,referenceDate){
-  const directFrom=parseOfferDate(candidate.validFrom,referenceDate);
-  const directUntil=parseOfferDate(candidate.validUntil,referenceDate);
-  if(directFrom||directUntil)return {from:directFrom,until:directUntil,quality:"offer"};
-  const text=String(candidate.validityText||candidate.context||"");
-  const range=text.match(/(?:gültig\\s*)?(?:vom\\s*)?(\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2,4})?)\\s*(?:bis|[-–])\\s*(\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2,4})?)/i);
-  if(range){
-    const from=parseOfferDate(normalizeOfferDateText(range[1],referenceDate),referenceDate);
-    const until=parseOfferDate(normalizeOfferDateText(range[2],referenceDate),referenceDate);
-    if(from&&until)return {from:new Date(from.getFullYear(),from.getMonth(),from.getDate(),0,0,0),until,quality:"offer"};
-  }
-  const fromOnly=text.match(/gültig\\s+ab\\s+(\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2,4})?)/i);
-  const untilOnly=text.match(/gültig\\s+bis\\s+(\\d{1,2}\\.\\d{1,2}\\.(?:\\d{2,4})?)/i);
-  if(fromOnly||untilOnly){
-    const from=fromOnly?parseOfferDate(normalizeOfferDateText(fromOnly[1],referenceDate),referenceDate):null;
-    const until=untilOnly?parseOfferDate(normalizeOfferDateText(untilOnly[1],referenceDate),referenceDate):null;
-    return {from:from?new Date(from.getFullYear(),from.getMonth(),from.getDate(),0,0,0):null,until,quality:"partial"};
-  }
-  const brochureFrom=parseOfferDate(candidate.publishedFrom,referenceDate);
-  const brochureUntil=parseOfferDate(candidate.publishedUntil,referenceDate);
-  if(brochureFrom||brochureUntil)return {from:brochureFrom?new Date(brochureFrom.getFullYear(),brochureFrom.getMonth(),brochureFrom.getDate(),0,0,0):null,until:brochureUntil,quality:"brochure"};
-  return null;
-}
-function normalizeOfferDateText(value,referenceDate){
-  const match=String(value||"").match(/^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{2,4})$/);
-  if(!match)return value;
-  let year=Number(match[3]);if(year<100)year+=2000;
-  return String(match[1]).padStart(2,"0")+"."+String(match[2]).padStart(2,"0")+"."+year;
-}
-function offerActiveOnDate(candidate,date){
-  const period=getCandidateOfferPeriod(candidate,date);
-  if(!period||period.quality!=="offer"||(!period.from&&!period.until))return false;
-  const dayStart=new Date(date);dayStart.setHours(0,0,0,0);
-  const dayEnd=new Date(date);dayEnd.setHours(23,59,59,999);
-  if(period.from&&period.from>dayEnd)return false;
-  if(period.until&&period.until<dayStart)return false;
-  return true;
-}
-function buildShoppingDaySchedule(weeklySelections,candidates,weekDates){
-  const rows=weekDates.map(day=>{
-    const active=candidates.filter(candidate=>offerActiveOnDate(candidate,day.date));
-    const recommendation=scoreWeeklyMarketSet(weeklySelections,active);
-    const matched=weeklySelections.reduce((sum,selection)=>sum+findOfferMatches(dishIngredientRecords(selection.dish).map(item=>item.name),active).length,0);
-    return {...day,activeCount:active.length,matched,markets:recommendation.markets,score:recommendation.score,covered:recommendation.coveredCount,total:recommendation.totalCount};
-  });
-  const dated=candidates.filter(candidate=>getCandidateOfferPeriod(candidate,weekDates[0].date)?.quality==="offer");
-  const undated=candidates.filter(candidate=>!getCandidateOfferPeriod(candidate,weekDates[0].date));
-  const partial=candidates.filter(candidate=>["partial","brochure"].includes(getCandidateOfferPeriod(candidate,weekDates[0].date)?.quality));
-  const best=rows.slice().sort((a,b)=>b.covered-a.covered||b.score-a.score||a.date-b.date)[0]||null;
-  return {rows,best,datedCount:dated.length,undatedCount:undated.length,partialCount:partial.length};
-}
-function offerRelevantForWeek(candidate,weekDates){
-  const start=new Date(weekDates[0].date);start.setHours(0,0,0,0);
-  const end=new Date(weekDates[weekDates.length-1].date);end.setDate(end.getDate()+1);end.setHours(0,0,0,0);
-  const period=getCandidateOfferPeriod(candidate,weekDates[0].date);
-  const validFrom=period?.from||null,validUntil=period?.until||null;
-  if(validUntil&&validUntil<start)return false;
-  if(validFrom&&validFrom>=end)return false;
-  return true;
-}
-function selectWeeklyDishes(dishes,offerScores,count,candidates){
+function selectWeeklyDishes(dishes,offerScores,count){
   const pool=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
   const used=new Set(),usedCategories=new Map(),usedMain=new Map(),selected=[];
   for(let day=0;day<count;day++){
     const ranked=pool.filter(dish=>!used.has(getDishOptionValue(dish))).map(dish=>{
       const score=offerScores.get(getDishOptionValue(dish))||{score:0,mainMatched:[],markets:[]};
       const category=dish.category||"Sonstiges",mainKey=score.mainMatched[0]||category;
-      const combined=[...selected,{dish}];
-      const weekScore=scoreWeeklyMarketSet(combined,candidates).score;
-      const diversityPenalty=(usedCategories.get(category)||0)*6+(usedMain.get(mainKey)||0)*9;
-      const total=score.score*0.4+weekScore*0.6-diversityPenalty;
-      return {dish,score,total,weekScore};
+      return {dish,score,total:score.score-(usedCategories.get(category)||0)*5-(usedMain.get(mainKey)||0)*7};
     }).sort((a,b)=>b.total-a.total||((Number(a.dish.prep_minutes)||0)-(Number(b.dish.prep_minutes)||0))||a.dish.title.localeCompare(b.dish.title,"de"));
     if(!ranked.length)break;
     const choice=ranked[0];selected.push({...choice,dayIndex:day});used.add(getDishOptionValue(choice.dish));
@@ -686,16 +605,7 @@ async function generateWeeklySuggestions(){
   try{
     setLoading("Rezeptsammlung wird geladen …");
     message.textContent="Rezeptsammlung wird geladen …";
-    let dishes=[];
-    try{
-      dishes=await Promise.race([
-        loadWeekDishes(),
-        new Promise((_,reject)=>setTimeout(()=>reject(new Error("Zeitüberschreitung beim Laden der Rezeptsammlung")),15000))
-      ]);
-    }catch(recipeLoadError){
-      console.warn("Rezeptsammlung nicht rechtzeitig erreichbar; verwende die eingebauten Grundrezepte:",recipeLoadError);
-      dishes=[...starterDishes];
-    }
+    const dishes=await loadWeekDishes();
     const eligible=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
     if(eligible.length<weekDayCount)throw new Error("Es gibt noch nicht genügend passende Rezepte mit Zutaten und höchstens 20 Minuten Vorbereitungszeit.");
     const zip=$("#offer-search-zip")?.value.trim()||"16816";
@@ -703,48 +613,22 @@ async function generateWeeklySuggestions(){
     const queries=getRecipeOfferQueries(eligible);
     setLoading("Angebote für wichtige Zutaten werden bei den Prospektquellen gesucht …");
     message.textContent="Angebote für wichtige Zutaten werden geprüft …";
-    let data=null,offerLookupWarning="";
-    const offerLookup=supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
-    const offerResponse=await Promise.race([
-      offerLookup.then(result=>({result})).catch(error=>({failure:error})),
-      new Promise(resolve=>setTimeout(()=>resolve({timeout:true}),15000))
-    ]);
-    if(offerResponse.timeout){
-      offerLookupWarning="Die Angebotsquellen haben nicht rechtzeitig geantwortet. Die Vorschläge wurden deshalb ohne bestätigte Angebotsdaten erstellt.";
-    }else if(offerResponse.failure){
-      console.warn("Angebotsabfrage fehlgeschlagen; Wochenplanung läuft ohne Angebotsdaten weiter:",offerResponse.failure);
-      offerLookupWarning="Die Angebotsabfrage ist derzeit nicht verfügbar. Die Vorschläge wurden ohne bestätigte Angebotsdaten erstellt.";
-    }else if(offerResponse.result?.error){
-      console.warn("Angebotsabfrage fehlgeschlagen; Wochenplanung läuft ohne Angebotsdaten weiter:",offerResponse.result.error);
-      offerLookupWarning="Die Angebotsabfrage ist derzeit nicht verfügbar. Die Vorschläge wurden ohne bestätigte Angebotsdaten erstellt.";
-    }else{
-      data=offerResponse.result?.data||null;
-    }
-    setLoading("Gerichte werden ausgewählt und nach Abwechslung sowie verfügbaren Angeboten bewertet …");
+    const {data,error}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
+    if(error)throw error;
+    setLoading("Angebote werden ausgewertet und die passenden Märkte für die ganze Woche verglichen …");
     const sources=Array.isArray(data?.results)?data.results:[];
-    const planningDates=getWeekDates(weekDayCount);
-    const offerWindowDates=getWeekDates(7);
-    const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name)||candidate.publisherName||source.name||source.id,sourceScope:source.scope,sourceReachable:source.reachable}))).filter(candidate=>offerRelevantForWeek(candidate,offerWindowDates));
+    const candidates=sources.flatMap(source=>(source.candidates||[]).map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||source.name)||candidate.publisherName||source.name||source.id,sourceScope:source.scope,sourceReachable:source.reachable})));
     const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
-    weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount,candidates);
+    weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount);
     if(weekSuggestions.length<weekDayCount)throw new Error("Es konnten nicht genügend unterschiedliche Gerichte vorgeschlagen werden.");
     const weeklyMarketRecommendation=scoreWeeklyMarketSet(weekSuggestions,candidates);
     const weeklyMarketLabel=weeklyMarketRecommendation.markets.length?weeklyMarketRecommendation.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
-    const shoppingSchedule=buildShoppingDaySchedule(weekSuggestions,candidates,offerWindowDates);
-    const scheduleHtml='<section class="week-market-recommendation"><strong>Beste Einkaufstage nach nachgewiesenen Angebotszeiträumen</strong>'+(
-      shoppingSchedule.datedCount
-        ? '<p>'+shoppingSchedule.rows.map(day=>'<span class="week-shopping-day"><b>'+day.name+'</b>: '+day.covered+'/'+day.total+' Zutaten · '+day.activeCount+' datierte Angebote'+(day.markets.length?' · '+escapeHtml(day.markets.join(' + ')):'')+'</span>').join(' &nbsp; | &nbsp;')+'</p><p><b>Derzeit bester Einkaufstag: '+shoppingSchedule.best.name+'</b> ('+shoppingSchedule.best.covered+' von '+shoppingSchedule.best.total+' Zutaten abgedeckt). Bitte beachten: Nur einzeln erkannte Angebotszeiträume zählen hier als bestätigt.</p>'
-        : '<p>Für die gefundenen Produkte liegen noch keine zuverlässig auslesbaren Einzel-Gültigkeitszeiträume vor. Deshalb lässt sich noch kein verlässlicher gemeinsamer Einkaufstag empfehlen.</p>'
-    )+'<small>'+shoppingSchedule.datedCount+' Angebote mit einzeln erkanntem Zeitraum · '+shoppingSchedule.partialCount+' mit unvollständigem/Prospektzeitraum · '+shoppingSchedule.undatedCount+' ohne erkennbaren Zeitraum. Nicht datierte Angebote werden nicht als sichere Einkaufsvorteile gewertet.</small></section>';
-    results.innerHTML=scheduleHtml+'<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.totalCount+' Zutaten mit besonderer Priorität</p></section><div class="week-suggestion-heading"><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
+    results.innerHTML='<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.totalCount+' Zutaten mit besonderer Priorität</p></section><div class="week-suggestion-heading><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
       const score=item.score.score,main=item.score.mainMatched.length?item.score.mainMatched.join(", "):"Noch kein passender Hauptzutaten-Treffer",market=item.score.markets.length?item.score.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
-      return '<article class="week-suggestion-card"><div class="week-suggestion-card-main"><span class="week-suggestion-day">'+planningDates[item.dayIndex].name+'</span><strong>'+escapeHtml(item.dish.title)+'</strong><small>'+escapeHtml(item.dish.category||"Familiengericht")+' · '+(Number(item.dish.prep_minutes)||0)+' Min. Vorbereitung · '+(Number(item.dish.cook_minutes)||0)+' Min. Garzeit</small><p><b>'+score+' % Angebots-Passung</b> · Hauptzutaten: '+escapeHtml(main)+'</p><small>Passende Märkte: '+escapeHtml(market)+'</small></div><span class="week-suggestion-score">'+score+' %</span></article>';
+      return '<article class="week-suggestion-card"><div class="week-suggestion-card-main"><span class="week-suggestion-day">'+getWeekDates()[item.dayIndex].name+'</span><strong>'+escapeHtml(item.dish.title)+'</strong><small>'+escapeHtml(item.dish.category||"Familiengericht")+' · '+(Number(item.dish.prep_minutes)||0)+' Min. Vorbereitung · '+(Number(item.dish.cook_minutes)||0)+' Min. Garzeit</small><p><b>'+score+' % Angebots-Passung</b> · Hauptzutaten: '+escapeHtml(main)+'</p><small>Passende Märkte: '+escapeHtml(market)+'</small></div><span class="week-suggestion-score">'+score+' %</span></article>';
     }).join("")+'</div><p class="week-suggestion-footnote">Angebotsfunde sind Vorschläge aus Prospektquellen; regionale Verfügbarkeit bitte vor dem Einkauf prüfen. Die Vorschläge werden erst nach deiner Übernahme eingesetzt und erst mit „Wochenplan speichern“ dauerhaft gespeichert.</p><button type="button" class="button button-green" id="apply-week-suggestions">Vorschläge in den Wochenplan übernehmen</button>';
     const reachable=sources.filter(source=>source.reachable).length;
-    const candidateCount=candidates.length;
-    const period=planningDates[0].date.toLocaleDateString("de-DE")+"–"+planningDates[planningDates.length-1].date.toLocaleDateString("de-DE");
-    const sourceHint=candidateCount?" "+candidateCount+" passende Angebotskandidaten für den Planungszeitraum "+period+".":" Für diesen Zeitraum wurden keine passenden Angebotskandidaten gefunden; die Gerichte wurden deshalb nach Abwechslung und Vorbereitungszeit ausgewählt.";
-    message.textContent=weekSuggestions.length+" passende Gerichte vorgeschlagen · "+queries.length+" Zutaten gesucht · "+reachable+" von "+sources.length+" Quellen erreichbar."+sourceHint+(offerLookupWarning?" "+offerLookupWarning:"");
+    message.textContent=weekSuggestions.length+" passende Gerichte vorgeschlagen · "+queries.length+" wichtige Zutaten gesucht · "+reachable+" von "+sources.length+" Quellen erreichbar.";
   }catch(error){console.error("Wochenvorschläge fehlgeschlagen:",error);message.textContent=error.message||"Die Wochenvorschläge konnten nicht erstellt werden.";}
   finally{setLoading("");button.disabled=false;button.removeAttribute("aria-busy");}
 }
