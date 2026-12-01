@@ -937,3 +937,32 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
 .shopping-market-open{border-style:dashed;background:#fbfbf8}
 .shopping-market-open .shopping-market-heading h3{color:#626b61}
 @media(max-width:650px){.shopping-market-cards{grid-template-columns:1fr}.shopping-market-plan-heading{align-items:start;flex-direction:column}.shopping-market-plan-heading>span{text-align:left}}
+
+/* Kompakte, einklappbare Markt-Einkaufslisten */
+.shopping-market-plan{margin:12px 0 16px;padding:13px;background:#f5f7f4;border:1px solid #e1e8e0;border-radius:13px}
+.shopping-market-plan-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.shopping-market-plan-heading .eyebrow{margin:0 0 2px;font-size:9px;font-weight:800;letter-spacing:1px;color:#5a7962}
+.shopping-market-plan-heading h3{margin:0;font-size:16px;color:#294a37}
+.shopping-market-plan-heading>span{font-size:10px;color:var(--muted);text-align:right}
+.shopping-market-plan-note{font-size:10px;color:var(--muted);margin:0 0 9px}
+.shopping-market-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.shopping-market-card{min-width:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.shopping-market-summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;cursor:pointer}
+.shopping-market-summary::-webkit-details-marker{display:none}
+.shopping-market-summary-main{display:grid;gap:2px;min-width:0}
+.shopping-market-summary-main>strong{font-size:14px;color:#294a37;overflow-wrap:anywhere}
+.shopping-market-step{font-size:8px;font-weight:800;letter-spacing:.8px;color:#66806b}
+.shopping-market-summary-meta{display:flex;align-items:center;gap:6px;flex-shrink:0;font-size:10px;color:var(--muted);text-align:right}
+.shopping-market-chevron{font-size:15px;line-height:1;transition:transform .15s ease}
+.shopping-market-card[open] .shopping-market-chevron{transform:rotate(180deg)}
+.shopping-market-items{border-top:1px solid #edf0ec;padding:7px 9px 9px}
+.shopping-market-items .shopping-list-items{grid-template-columns:1fr;gap:5px;margin:0}
+.shopping-market-items .shopping-item{padding:7px 8px;gap:8px;border-radius:8px}
+.shopping-market-items .shopping-item input{width:16px;height:16px}
+.shopping-market-items .shopping-item-copy{display:grid;gap:2px;min-width:0;flex:1}
+.shopping-market-items .shopping-item-copy strong{font-size:11px;line-height:1.3}
+.shopping-market-items .shopping-item-copy small{font-size:9px}
+.shopping-item-price{font-size:11px;white-space:nowrap;color:#294a37;font-weight:700}
+.shopping-market-open{border-style:dashed;background:#fcfcfa}
+.shopping-market-open .shopping-market-summary-main>strong{color:#626b61}
+@media(max-width:650px){.shopping-market-cards{grid-template-columns:1fr}.shopping-market-plan{padding:10px}.shopping-market-summary{padding:10px}}
