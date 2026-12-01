@@ -933,6 +933,15 @@ function buildMerchantOfferSummary(matches,ingredientRecords=currentShoppingIngr
 }
 function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShoppingIngredientRecords){
   if(!merchants.length)return null;
+  // Die Einkaufslisten-Einträge enthalten zunächst nur Name und Kategorie.
+  // Für die gemeinsame Abdeckungsbewertung müssen die Markt-Treffer hier
+  // aus den bereits gruppierten Händlerangeboten ergänzt werden.
+  const coverageIngredients=ingredientRecords.map(item=>({...item,byMarket:new Map()}));
+  merchants.forEach(merchant=>merchant.ingredientGroups.forEach(group=>{
+    const record=coverageIngredients.find(item=>normalizeOfferKey(item.name)===group.key);
+    if(!record)return;
+    group.offers.forEach(offer=>record.byMarket.set(merchant.name,Math.max(record.byMarket.get(merchant.name)||0,offerReliability(offer))));
+  }));
   const first=merchants[0];
   if(merchants.length<2)return {
     firstMarket:first,
@@ -943,7 +952,7 @@ function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShopp
     selectionTotal:null,
     selectionCurrency:null,
     offerCount:first.offers.length,
-    weightedCoverage:scoreMarketCoverage(ingredientRecords,[first.name])
+    weightedCoverage:scoreMarketCoverage(coverageIngredients,[first.name])
   };
   const covered=new Set(first.ingredientGroups.map(group=>group.key));
   const candidates=merchants.slice(1).map(merchant=>{
@@ -954,7 +963,7 @@ function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShopp
       ?priced.reduce((sum,item)=>sum+Number(item.price),0):null;
     return {merchant,additionalGroups,additionalTotal,additionalCurrency:currencies.length===1?currencies[0]:null};
   }).map(candidate=>{
-    const score=scoreMarketCoverage(ingredientRecords,[first.name,candidate.merchant.name]);
+    const score=scoreMarketCoverage(coverageIngredients,[first.name,candidate.merchant.name]);
     return {...candidate,weightedCoverage:score};
   }).sort((a,b)=>b.weightedCoverage-a.weightedCoverage||
     b.additionalGroups.length-a.additionalGroups.length||
@@ -991,7 +1000,7 @@ function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShopp
     selectionTotal,
     selectionCurrency:currencies.length===1?currencies[0]:null,
     offerCount:selectedOfferCount,
-    weightedCoverage:scoreMarketCoverage(ingredientRecords,[first.name,second.merchant.name])
+    weightedCoverage:scoreMarketCoverage(coverageIngredients,[first.name,second.merchant.name])
   };
 }
 
