@@ -1224,8 +1224,16 @@ $("#search-meal-offers").addEventListener("click",async()=>{
       const recommendationNote="Beim Zwei-Märkte-Vergleich werden Zutaten nicht doppelt gezählt. Markt 2 wird auch dann angezeigt, wenn er keine zusätzlichen Zutaten beiträgt. Preise sind Vergleichswerte; Packungsgrößen und benötigte Mengen werden nicht berücksichtigt.";
       const shoppingDayPlan=buildShoppingDayPlan(matches,currentShoppingIngredientRecords);
       const sameBestDays=shoppingDayPlan.days.length>1&&shoppingDayPlan.reason.startsWith("Mehrere Tage");
-      const dayShortNames=shoppingDayPlan.days.map(item=>String(item.day.name||"").slice(0,2)+".");
-      const shoppingDayDates=sameBestDays?dayShortNames.join(" · "):shoppingDayPlan.days.map((item,index)=>(shoppingDayPlan.days.length===2?'Einkauf '+(index+1)+': ':'')+escapeHtml(item.day.name)+', '+formatOfferDate(item.day.date)).join(" · ");
+      const sortedShoppingDays=[...shoppingDayPlan.days].sort((a,b)=>new Date(a.day.date)-new Date(b.day.date));
+      const shoppingDayDates=sameBestDays?(()=>{
+        const first=sortedShoppingDays[0],last=sortedShoppingDays[sortedShoppingDays.length-1];
+        const stamp=item=>new Date(item.day.date).getTime();
+        const consecutive=sortedShoppingDays.every((item,index)=>index===0||Math.round((stamp(item)-stamp(sortedShoppingDays[index-1]))/86400000)===1);
+        const shortDate=item=>String(new Date(item.day.date).getDate()).padStart(2,"0")+"."+String(new Date(item.day.date).getMonth()+1).padStart(2,"0")+".";
+        const shortDay=item=>String(item.day.name||"").slice(0,2)+".";
+        if(consecutive)return shortDay(first)+" "+shortDate(first)+" – "+shortDay(last)+" "+formatOfferDate(last.day.date);
+        return sortedShoppingDays.map(item=>shortDay(item)+" "+formatOfferDate(item.day.date)).join(", ");
+      })():shoppingDayPlan.days.map((item,index)=>(shoppingDayPlan.days.length===2?'Einkauf '+(index+1)+': ':'')+escapeHtml(item.day.name)+', '+formatOfferDate(item.day.date)).join(" · ");
       const shoppingDayPrimary=sameBestDays?shoppingDayDates:shoppingDayPlan.days.map(item=>escapeHtml(item.day.name)+", "+formatOfferDate(item.day.date)).join(" · ");
       const shoppingDayMeta=shoppingDayPlan.days.length?Math.round(shoppingDayPlan.days[0].score*100)+" % Angebotsabdeckung"+(shoppingDayPlan.days[0].markets.length?' · '+escapeHtml(shoppingDayPlan.days[0].markets.slice(0,2).join(' + ')):''):"";
       const shoppingDayNote=sameBestDays?"Alle genannten Tage liefern dasselbe Ergebnis.":shoppingDayPlan.reason;
