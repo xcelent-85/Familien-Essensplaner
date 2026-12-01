@@ -686,7 +686,16 @@ async function generateWeeklySuggestions(){
   try{
     setLoading("Rezeptsammlung wird geladen …");
     message.textContent="Rezeptsammlung wird geladen …";
-    const dishes=await loadWeekDishes();
+    let dishes=[];
+    try{
+      dishes=await Promise.race([
+        loadWeekDishes(),
+        new Promise((_,reject)=>setTimeout(()=>reject(new Error("Zeitüberschreitung beim Laden der Rezeptsammlung")),15000))
+      ]);
+    }catch(recipeLoadError){
+      console.warn("Rezeptsammlung nicht rechtzeitig erreichbar; verwende die eingebauten Grundrezepte:",recipeLoadError);
+      dishes=[...starterDishes];
+    }
     const eligible=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
     if(eligible.length<weekDayCount)throw new Error("Es gibt noch nicht genügend passende Rezepte mit Zutaten und höchstens 20 Minuten Vorbereitungszeit.");
     const zip=$("#offer-search-zip")?.value.trim()||"16816";
@@ -698,7 +707,7 @@ async function generateWeeklySuggestions(){
     const offerLookup=supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries}});
     const offerResponse=await Promise.race([
       offerLookup.then(result=>({result})).catch(error=>({failure:error})),
-      new Promise(resolve=>setTimeout(()=>resolve({timeout:true}),25000))
+      new Promise(resolve=>setTimeout(()=>resolve({timeout:true}),15000))
     ]);
     if(offerResponse.timeout){
       offerLookupWarning="Die Angebotsquellen haben nicht rechtzeitig geantwortet. Die Vorschläge wurden deshalb ohne bestätigte Angebotsdaten erstellt.";
