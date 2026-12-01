@@ -459,6 +459,8 @@ function extractAktionspreisLinkCandidates(html: string, source: StoreSource) {
   for (const match of html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)) {
     const block = cleanText(match[1]);
     if (block.length < 8 || block.length > 300) continue;
+    const hrefMatch = match[0].match(/\bhref\s*=\s*(["'])(.*?)\1/i);
+    const offerUrl = hrefMatch ? safeHttpUrl(decodeEntities(hrefMatch[2]), source.url) : null;
     const prices = parsePriceTokens(block, false);
     if (!prices.length) continue;
     const name = block
@@ -501,6 +503,7 @@ function extractAktionspreisLinkCandidates(html: string, source: StoreSource) {
       validityText: getValidity(block),
       sourceId: source.id,
       sourceUrl: source.url,
+      ...(offerUrl ? { offerUrl } : {}),
       extractionMethod: source.id.endsWith("-meinprospekt") ? "meinprospekt_offer_link_candidate" : "aktionspreis_offer_link_candidate",
       retailerId: source.retailerId ?? source.id,
       sourcePriority: source.priority ?? 2,
@@ -529,6 +532,8 @@ function extractNettoMeinProspektOfferGridCandidates(html: string, source: Store
       : Math.min(gridHtml.length, start + 5000);
     const card = gridHtml.slice(start, end);
     const cardText = cleanText(card);
+    const cardHrefMatch = card.match(/<a\b[^>]*\bhref\s*=\s*(["'])(.*?)\1/i);
+    const offerUrl = cardHrefMatch ? safeHttpUrl(decodeEntities(cardHrefMatch[2]), source.url) : null;
     // Der letzte Kartenbereich kann in den Seitenfuß hineinreichen; solche Treffer verwerfen.
     if (/\b(?:gültig bis|weitere angebote|discounter prospekte|top angebote|gültig vom)\b/i.test(cardText)) continue;
 
@@ -562,6 +567,7 @@ function extractNettoMeinProspektOfferGridCandidates(html: string, source: Store
       validityText: getValidity(cardText),
       sourceId: source.id,
       sourceUrl: source.url,
+      ...(offerUrl ? { offerUrl } : {}),
       extractionMethod: "meinprospekt_offergrid_card",
       retailerId: source.retailerId ?? source.id,
       sourcePriority: source.priority ?? 1,
