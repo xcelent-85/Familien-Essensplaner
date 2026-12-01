@@ -715,7 +715,7 @@ async function generateWeeklySuggestions(){
       console.warn("Gezielte Wochen-Angebotsprüfung fehlgeschlagen:",weekOfferError);
       offerSearchWarning+=(offerSearchWarning?" ":"")+"Die gezielte Angebotsprüfung war nicht verfügbar; die erste Auswertung wird verwendet.";
     }
-    lastWeeklyOfferSnapshot={zip,ingredientKey:selectedWeekQueries.map(normalizeOfferKey).sort().join("|"),candidates:weeklyRecommendationCandidates,createdAt:Date.now()};
+    lastWeeklyOfferSnapshot={zip,ingredientKey:offerIngredientSetKey(selectedWeekQueries),candidates:weeklyRecommendationCandidates,createdAt:Date.now()};
     const weeklyMarketRecommendation=scoreWeeklyMarketSet(weekSuggestions,weeklyRecommendationCandidates);
     const weeklyMarketLabel=weeklyMarketRecommendation.markets.length?weeklyMarketRecommendation.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
     results.innerHTML='<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.mainTotal+' Hauptzutaten mit passendem Angebot</p></section><div class="week-suggestion-heading><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
@@ -868,6 +868,7 @@ $("#create-shopping-list").addEventListener("click",renderShoppingList);
 
 let currentShoppingIngredients=[];
 let currentShoppingIngredientRecords=[];
+function offerIngredientSetKey(values){return [...new Set((values||[]).map(normalizeOfferKey).filter(Boolean))].sort().join("|");}
 function normalizeOfferText(value){
   return String(value||"").toLocaleLowerCase("de-DE").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
     .replace(/ß/g,"ss").replace(/[^a-z0-9]+/g," ").trim();
@@ -1084,7 +1085,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
     if(!/^\d{5}$/.test(zipInput)){message.textContent="Bitte eine gültige fünfstellige Postleitzahl eingeben.";button.disabled=false;return;}
     offerStage="Angebotsdienst aufrufen";
     const searchQueries=[...new Set(currentShoppingIngredients.map(value=>String(value||"").trim()).filter(Boolean))];
-    const searchKey=searchQueries.map(normalizeOfferKey).sort().join("|");
+    const searchKey=offerIngredientSetKey(searchQueries);
     const reusableSnapshot=lastWeeklyOfferSnapshot&&lastWeeklyOfferSnapshot.zip===zipInput&&lastWeeklyOfferSnapshot.ingredientKey===searchKey&&(Date.now()-lastWeeklyOfferSnapshot.createdAt)<30*60*1000;
     const sources=reusableSnapshot?[]:await fetchOfferSourcesInBatches(zipInput,searchQueries,8);
     offerStage="Angebotsdaten aufbereiten";
