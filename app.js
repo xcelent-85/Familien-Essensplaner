@@ -9,6 +9,7 @@ function parseOfferDate(value){
  const d=new Date(raw);return Number.isNaN(d.getTime())?null:new Date(d.getFullYear(),d.getMonth(),d.getDate());
 }
 function formatOfferDate(d){return d?d.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"}):"";}
+function offerDateStorageValue(value){const d=value instanceof Date?value:parseOfferDate(value);return d?d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"):"";}
 function getOfferValidityInfo(candidate,sourceValidityText=""){
  const n=new Date(),today=new Date(n.getFullYear(),n.getMonth(),n.getDate());
  let from=parseOfferDate(candidate.validFrom)||parseOfferDate(candidate.publishedFrom),until=parseOfferDate(candidate.validUntil)||parseOfferDate(candidate.publishedUntil)||parseOfferDate(candidate.validityEnd)||parseOfferDate(candidate.until);
@@ -1083,7 +1084,7 @@ function renderOffers(){
 function saveFoundOffer(item){
   const key=[item.sourceName,item.productName,item.price,item.currency||"EUR",item.size||item.unit||""].map(normalizeOfferKey).join("|");
   if(savedOffers.some(offer=>offer.key===key))return false;
-  savedOffers.push({id:String(Date.now())+"-"+Math.random().toString(36).slice(2,7),key,store:item.sourceName||"Markt nicht angegeben",product:item.productName||"Unbekanntes Produkt",price:item.price,currency:item.currency||"EUR",size:item.size||item.unit||"",until:item.validUntil||item.validityEnd||item.until||"",sourceUrl:item.sourceUrl||"",matchedIngredients:item.matchedIngredients||[],regionality:item.regionality||""});
+  savedOffers.push({id:String(Date.now())+"-"+Math.random().toString(36).slice(2,7),key,store:item.sourceName||"Markt nicht angegeben",product:item.productName||"Unbekanntes Produkt",price:item.price,currency:item.currency||"EUR",size:item.size||item.unit||"",until:offerDateStorageValue(item.offerValidity?.until)||offerDateStorageValue(item.validUntil)||offerDateStorageValue(item.validityEnd)||offerDateStorageValue(item.until),sourceUrl:item.sourceUrl||"",matchedIngredients:item.matchedIngredients||[],regionality:item.regionality||""});
   try{localStorage.setItem(OFFER_STORAGE_KEY,JSON.stringify(savedOffers));}
   catch(error){savedOffers.pop();return false;}
   renderOffers();
