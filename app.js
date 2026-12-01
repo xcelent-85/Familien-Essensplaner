@@ -663,7 +663,9 @@ function buildShoppingDayPlan(matches,ingredientRecords,days=getWeekDates()){
  const evaluated=(days||[]).map(evaluate).filter(item=>item.available.length).sort((a,b)=>b.score-a.score||b.covered.size-a.covered.size||b.day.date-a.day.date);
  if(!evaluated.length)return {days:[],unclearCount,reason:"Für die ausgewählte Woche liegen keine eindeutig datierten Angebote vor."};
  const first=evaluated[0];
- let chosen=[first];
+ const sameResult=(a,b)=>Math.round(a.score*100)===Math.round(b.score*100)&&a.covered.size===b.covered.size&&a.available.length===b.available.length&&[...a.markets].sort().join("|")===[...b.markets].sort().join("|")&&[...a.covered].sort().join("|")===[...b.covered].sort().join("|");
+ const equallyGoodDays=evaluated.filter(item=>sameResult(item,first));
+ let chosen=equallyGoodDays;
  let bestPair=null;
  for(let i=0;i<evaluated.length;i++)for(let j=i+1;j<evaluated.length;j++){
   const a=evaluated[i],b=evaluated[j],union=new Set([...a.covered,...b.covered]);
@@ -676,7 +678,7 @@ function buildShoppingDayPlan(matches,ingredientRecords,days=getWeekDates()){
   if((extra>=2||mainExtra)&&score>=first.score+0.08&&(!bestPair||score>bestPair.score))bestPair={days:[a,b],score,extra};
  }
  if(bestPair)chosen=bestPair.days;
- return {days:chosen,unclearCount,reason:bestPair?"Zwei Einkaufstage lohnen sich, weil dadurch deutlich mehr Zutaten von zeitlich unterschiedlichen Angeboten abgedeckt werden.":"Ein Einkaufstag reicht aus; ein zweiter Termin bringt keinen ausreichenden Zusatznutzen."};
+ return {days:chosen,unclearCount,reason:bestPair?"Zwei Einkaufstage lohnen sich, weil dadurch deutlich mehr Zutaten von zeitlich unterschiedlichen Angeboten abgedeckt werden.":equallyGoodDays.length>1?"Mehrere Tage liefern dasselbe beste Ergebnis; du kannst flexibel einen davon wählen.":"Ein Einkaufstag reicht aus; ein zweiter Termin bringt keinen ausreichenden Zusatznutzen."};
 }
 function scoreWeeklyMarketSet(weeklySelections,candidates){
   const ingredients=new Map();
