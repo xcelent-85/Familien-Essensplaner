@@ -1052,7 +1052,7 @@ $("#search-meal-offers").addEventListener("click",async()=>{
         }).join("");
         const selectionLabel=merchant.selectionTotal!==null?merchant.selectionTotal.toLocaleString("de-DE",{style:"currency",currency:merchant.selectionCurrency||"EUR"}):"nicht vollständig berechenbar";
         const selectionDetail="Günstigste Auswahl: "+selectionLabel+(merchant.pricedIngredientCount<merchant.ingredientCount?" ("+merchant.pricedIngredientCount+" von "+merchant.ingredientCount+" Zutaten mit Preis)":"");
-        return '<details class="merchant-group"><summary><span class="merchant-summary-main"><strong>'+escapeHtml(merchant.name)+'</strong><small>'+merchant.ingredientCount+' von '+currentShoppingIngredients.length+' Zutaten · '+merchant.offers.length+' Angebote</small><small class="merchant-selection">'+escapeHtml(selectionDetail)+'</small></span><span class="merchant-group-action">Details ansehen</span></summary><div class="merchant-offers">'+ingredientSections+'</div></details>';
+        return '<details class="merchant-group"><summary><span class="merchant-summary-main"><strong>'+escapeHtml(merchant.name)+'</strong><small>'+Math.round(merchant.weightedCoverage*100)+' % gewichtete Abdeckung · '+merchant.ingredientCount+' von '+currentShoppingIngredients.length+' Zutaten · '+merchant.offers.length+' Angebote</small><small class="merchant-selection">'+escapeHtml(selectionDetail)+'</small></span><span class="merchant-group-action">Details ansehen</span></summary><div class="merchant-offers">'+ingredientSections+'</div></details>';
       }).join("");
       results.innerHTML=summary+'<div class="merchant-results-heading"><h3>Händlervergleich</h3><span>'+matches.length+' eindeutige Angebote</span></div>'+merchantCards;
     }
