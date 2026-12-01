@@ -611,7 +611,8 @@ function scoreWeeklyMarketSet(weeklySelections,candidates){
   });
   const records=[...ingredients.values()],ranked=rankIngredientMarketSets(records),best=ranked[0]||{set:[],score:0};
   const covered=records.filter(item=>best.set.some(market=>((item.byMarket instanceof Map ? item.byMarket.get(market) : 0)||0)>0));
-  return {markets:best.set,score:Math.round(best.score*100),coveredCount:covered.length,totalCount:records.length,mainCovered:covered.filter(item=>item.category==="main").length};
+  const mainTotal=records.filter(item=>item.category==="main").length;
+  return {markets:best.set,score:Math.round(best.score*100),coveredCount:covered.length,totalCount:records.length,mainCovered:covered.filter(item=>item.category==="main").length,mainTotal};
 }
 function selectWeeklyDishes(dishes,offerScores,count){
   const pool=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
@@ -662,9 +663,25 @@ async function generateWeeklySuggestions(){
     const scores=new Map(eligible.map(dish=>[getDishOptionValue(dish),scoreDishAgainstOffers(dish,candidates)]));
     weekSuggestions=selectWeeklyDishes(eligible,scores,weekDayCount);
     if(weekSuggestions.length<weekDayCount)throw new Error("Es konnten nicht genügend unterschiedliche Gerichte vorgeschlagen werden.");
-    const weeklyMarketRecommendation=scoreWeeklyMarketSet(weekSuggestions,candidates);
+    let weeklyRecommendationCandidates=candidates;
+    const selectedWeekQueries=[...new Set(weekSuggestions.flatMap(selection=>dishIngredientRecords(selection.dish).map(item=>item.name)).filter(Boolean))];
+    try{
+      const {data:weekOfferData,error:weekOfferError}=await supabaseClient.functions.invoke("offer-source-v2",{body:{zip,queries:selectedWeekQueries}});
+      if(weekOfferError)throw weekOfferError;
+      const weekOfferSources=Array.isArray(weekOfferData?.results)?weekOfferData.results:[];
+      if(weekOfferSources.length){
+        const weekOfferDateResult=enrichAndFilterOfferCandidates(weekOfferSources);
+        weeklyRecommendationCandidates=weekOfferDateResult.candidates.map(candidate=>({...candidate,sourceName:canonicalFoodMerchant(candidate.publisherName||candidate.sourceName||"")||candidate.publisherName||candidate.sourceName||candidate.sourceId,sourceScope:candidate.sourceScope,sourceReachable:candidate.sourceReachable}));
+      }else{
+        offerSearchWarning+=(offerSearchWarning?" ":"")+"Die gezielte Angebotsprüfung für die ausgewählte Woche lieferte keine Ergebnisse; die erste Auswertung wird verwendet.";
+      }
+    }catch(weekOfferError){
+      console.warn("Gezielte Wochen-Angebotsprüfung fehlgeschlagen:",weekOfferError);
+      offerSearchWarning+=(offerSearchWarning?" ":"")+"Die gezielte Angebotsprüfung war nicht verfügbar; die erste Auswertung wird verwendet.";
+    }
+    const weeklyMarketRecommendation=scoreWeeklyMarketSet(weekSuggestions,weeklyRecommendationCandidates);
     const weeklyMarketLabel=weeklyMarketRecommendation.markets.length?weeklyMarketRecommendation.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
-    results.innerHTML='<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.totalCount+' Zutaten mit besonderer Priorität</p></section><div class="week-suggestion-heading><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
+    results.innerHTML='<section class="week-market-recommendation"><strong>Empfohlene Märkte für die gesamte Woche</strong><p>'+escapeHtml(weeklyMarketLabel)+' · '+weeklyMarketRecommendation.score+' % gewichtete Angebotsabdeckung · '+weeklyMarketRecommendation.mainCovered+' von '+weeklyMarketRecommendation.mainTotal+' Hauptzutaten mit passendem Angebot</p></section><div class="week-suggestion-heading><div><strong>Deine Wochenvorschläge</strong><span>'+weekSuggestions.length+' Gerichte · Hauptzutaten werden stärker gewichtet</span></div><small>Bewertung: 60 % Hauptzutaten · 30 % Ergänzungen · 10 % Vorrat</small></div><div class="week-suggestion-list">'+weekSuggestions.map(item=>{
       const score=item.score.score,main=item.score.mainMatched.length?item.score.mainMatched.join(", "):"Noch kein passender Hauptzutaten-Treffer",market=item.score.markets.length?item.score.markets.join(" + "):"Kein eindeutiger Markt-Treffer";
       return '<article class="week-suggestion-card"><div class="week-suggestion-card-main"><span class="week-suggestion-day">'+getWeekDates()[item.dayIndex].name+'</span><strong>'+escapeHtml(item.dish.title)+'</strong><small>'+escapeHtml(item.dish.category||"Familiengericht")+' · '+(Number(item.dish.prep_minutes)||0)+' Min. Vorbereitung · '+(Number(item.dish.cook_minutes)||0)+' Min. Garzeit</small><p><b>'+score+' % Angebots-Passung</b> · Hauptzutaten: '+escapeHtml(main)+'</p><small>Passende Märkte: '+escapeHtml(market)+'</small></div><span class="week-suggestion-score">'+score+' %</span></article>';
     }).join("")+'</div><p class="week-suggestion-footnote">Angebotsfunde sind Vorschläge aus Prospektquellen; regionale Verfügbarkeit bitte vor dem Einkauf prüfen. Die Vorschläge werden erst nach deiner Übernahme eingesetzt und erst mit „Wochenplan speichern“ dauerhaft gespeichert.</p><button type="button" class="button button-green" id="apply-week-suggestions">Vorschläge in den Wochenplan übernehmen</button>';
@@ -955,18 +972,27 @@ function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShopp
     weightedCoverage:scoreMarketCoverage(coverageIngredients,[first.name])
   };
   const covered=new Set(first.ingredientGroups.map(group=>group.key));
+  const firstCoverage=scoreMarketCoverage(coverageIngredients,[first.name]);
   const candidates=merchants.slice(1).map(merchant=>{
     const additionalGroups=merchant.ingredientGroups.filter(group=>!covered.has(group.key));
     const priced=additionalGroups.map(group=>group.offers.find(item=>item.price!==null&&item.price!==undefined&&String(item.price).trim()!==""&&Number.isFinite(Number(item.price))&&Number(item.price)>=0)).filter(Boolean);
     const currencies=[...new Set(priced.map(item=>String(item.currency||"EUR").toUpperCase()))];
     const additionalTotal=priced.length===additionalGroups.length&&additionalGroups.length>0&&currencies.length===1
       ?priced.reduce((sum,item)=>sum+Number(item.price),0):null;
-    return {merchant,additionalGroups,additionalTotal,additionalCurrency:currencies.length===1?currencies[0]:null};
-  }).map(candidate=>{
-    const score=scoreMarketCoverage(coverageIngredients,[first.name,candidate.merchant.name]);
-    return {...candidate,weightedCoverage:score};
-  }).sort((a,b)=>b.weightedCoverage-a.weightedCoverage||
-    b.additionalGroups.length-a.additionalGroups.length||
+    const pairRecords=coverageIngredients.map(item=>{
+      const key=normalizeOfferKey(item.name),byMarket=new Map();
+      const firstValue=item.byMarket.get(first.name)||0;
+      if(firstValue>0)byMarket.set(first.name,firstValue);
+      if(!covered.has(key)){
+        const secondValue=item.byMarket.get(merchant.name)||0;
+        if(secondValue>0)byMarket.set(merchant.name,secondValue);
+      }
+      return {...item,byMarket};
+    });
+    const score=scoreMarketCoverage(pairRecords,[first.name,merchant.name]);
+    return {merchant,additionalGroups,additionalTotal,additionalCurrency:currencies.length===1?currencies[0]:null,weightedCoverage:Math.max(firstCoverage,score)};
+  }).sort((a,b)=>b.additionalGroups.length-a.additionalGroups.length||
+    b.weightedCoverage-a.weightedCoverage||
     (a.additionalTotal===null?1:b.additionalTotal===null?-1:a.additionalTotal-b.additionalTotal)||
     b.merchant.offers.length-a.merchant.offers.length||
     a.merchant.name.localeCompare(b.merchant.name,"de"));
