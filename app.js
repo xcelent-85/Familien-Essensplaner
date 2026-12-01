@@ -1,4 +1,4 @@
-const APP_BUILD_ID="Alpha 0.4.1";
+const APP_BUILD_ID="Alpha 0.4.2";
 
 // Offer validity: normalize source dates and avoid recommending expired or future offers.
 function parseOfferDate(value){
@@ -599,6 +599,56 @@ function rankIngredientMarketSets(ingredients){
   return sets.map(set=>({set,score:scoreMarketCoverage(ingredients,set)}))
     .sort((a,b)=>b.score-a.score||a.set.length-b.set.length);
 }
+function buildShoppingDayPlan(matches,ingredientRecords,days=getWeekDates()){
+ const records=ingredientRecords||[];
+ const datedMatches=(matches||[]).filter(match=>match.offerValidity?.status==="active");
+ const unclearCount=(matches||[]).filter(match=>match.offerValidity?.status==="unclear").length;
+ const evaluate=day=>{
+  const date=day.date;
+  const available=datedMatches.filter(match=>{
+   const from=match.offerValidity?.from,until=match.offerValidity?.until;
+   return (!from||date>=from)&&(!until||date<=until);
+  });
+  const coverage=new Map();
+  available.forEach(match=>{
+   const merchant=canonicalFoodMerchant(match.sourceName||match.sourceId)||match.sourceName||"";
+   (match.matchedIngredients||[]).forEach(name=>{
+    const key=normalizeOfferKey(name);
+    if(!key)return;
+    const value=offerReliability(match);
+    const current=coverage.get(key)||{value:0,markets:new Set()};
+    current.value=Math.max(current.value,value);
+    if(merchant)current.markets.add(merchant);
+    coverage.set(key,current);
+   });
+  });
+  const groups={main:[],complement:[],pantry:[]};
+  records.forEach(record=>groups[record.category||"complement"].push(coverage.get(normalizeOfferKey(record.name))?.value||0));
+  const weights={main:0.6,complement:0.3,pantry:0.1};
+  let score=0,weightTotal=0;
+  Object.keys(groups).forEach(category=>{if(!groups[category].length)return;score+=(groups[category].reduce((a,b)=>a+b,0)/groups[category].length)*weights[category];weightTotal+=weights[category];});
+  const covered=[...coverage.entries()].filter(([,value])=>value.value>0).map(([key])=>key);
+  const markets=[...new Set(available.map(match=>canonicalFoodMerchant(match.sourceName||match.sourceId)).filter(Boolean))];
+  return {day,available,covered:new Set(covered),score:weightTotal?score/weightTotal:0,markets};
+ };
+ const evaluated=(days||[]).map(evaluate).filter(item=>item.available.length).sort((a,b)=>b.score-a.score||b.covered.size-a.covered.size||b.day.date-a.day.date);
+ if(!evaluated.length)return {days:[],unclearCount,reason:"Für die ausgewählte Woche liegen keine eindeutig datierten Angebote vor."};
+ const first=evaluated[0];
+ let chosen=[first];
+ let bestPair=null;
+ for(let i=0;i<evaluated.length;i++)for(let j=i+1;j<evaluated.length;j++){
+  const a=evaluated[i],b=evaluated[j],union=new Set([...a.covered,...b.covered]);
+  const extra=[...union].filter(key=>!a.covered.has(key)).length;
+  const score=records.length?records.reduce((sum,record)=>{
+   const key=normalizeOfferKey(record.name),covered=union.has(key)?1:0;
+   return sum+covered*(record.category==="main"?0.6:record.category==="pantry"?0.1:0.3);
+  },0)/Math.max(0.0001,records.reduce((sum,record)=>sum+(record.category==="main"?0.6:record.category==="pantry"?0.1:0.3),0)):0;
+  const mainExtra=records.some(record=>record.category==="main"&&union.has(normalizeOfferKey(record.name))&&!a.covered.has(normalizeOfferKey(record.name)));
+  if((extra>=2||mainExtra)&&score>=first.score+0.08&&(!bestPair||score>bestPair.score))bestPair={days:[a,b],score,extra};
+ }
+ if(bestPair)chosen=bestPair.days;
+ return {days:chosen,unclearCount,reason:bestPair?"Zwei Einkaufstage lohnen sich, weil dadurch deutlich mehr Zutaten von zeitlich unterschiedlichen Angeboten abgedeckt werden.":"Ein Einkaufstag reicht aus; ein zweiter Termin bringt keinen ausreichenden Zusatznutzen."};
+}
 function scoreWeeklyMarketSet(weeklySelections,candidates){
   const ingredients=new Map();
   weeklySelections.forEach(selection=>{
@@ -1122,7 +1172,9 @@ $("#search-meal-offers").addEventListener("click",async()=>{
           ?(pair.additionalIngredientCount>0?escapeHtml(pair.firstMarket.name)+": "+pair.firstMarket.ingredientCount+" Zutaten · "+escapeHtml(pair.secondMarket.name)+" ergänzt "+pair.additionalIngredientCount+" weitere":" "+escapeHtml(pair.firstMarket.name)+" deckt "+pair.firstMarket.ingredientCount+" Zutaten ab · "+escapeHtml(pair.secondMarket.name)+" bietet keine zusätzlichen Zutaten")
           :escapeHtml(best.name)+" deckt "+best.ingredientCount+" Zutaten ab · Für einen zweiten Markt wurden keine Angebote gefunden";
       const recommendationNote="Beim Zwei-Märkte-Vergleich werden Zutaten nicht doppelt gezählt. Markt 2 wird auch dann angezeigt, wenn er keine zusätzlichen Zutaten beiträgt. Preise sind Vergleichswerte; Packungsgrößen und benötigte Mengen werden nicht berücksichtigt.";
-      const summary='<section class="merchant-recommendation-wrap"><p class="merchant-kicker">EINKAUFSEMPFEHLUNG · PLZ '+escapeHtml(zipInput)+'</p><div class="merchant-recommendations-grid"><article class="merchant-recommendation merchant-recommendation-card"><span class="merchant-choice-label">Ein Markt</span><h3>'+escapeHtml(best.name)+'</h3><strong class="merchant-coverage">'+Math.round(best.weightedCoverage*100)+' % gewichtete Abdeckung</strong><p>'+best.ingredientCount+' von '+currentShoppingIngredients.length+' Zutaten · '+best.offers.length+' Angebote · Günstigste Auswahl: '+escapeHtml(oneMarketDetail)+'</p></article><article class="merchant-recommendation merchant-recommendation-card merchant-recommendation-pair"><span class="merchant-choice-label">Zwei Märkte</span><h3>'+escapeHtml(pairName)+'</h3><strong class="merchant-coverage">'+Math.round((useSavedRecommendation?savedRecommendation.score/100:(pair?.weightedCoverage??best.weightedCoverage))*100)+' % gewichtete Abdeckung</strong><p>'+(pair?pair.ingredientCount:best.ingredientCount)+' von '+currentShoppingIngredients.length+' Zutaten · '+pairExplanation+' · Günstigste Auswahl: '+escapeHtml(pairDetail)+'</p></article></div><small>'+recommendationNote+'</small></section>';
+      const shoppingDayPlan=buildShoppingDayPlan(matches,currentShoppingIngredientRecords);
+      const shoppingDayMarkup='<section class="week-market-recommendation shopping-day-recommendation"><strong>Empfohlene Einkaufstage</strong><p>'+ (shoppingDayPlan.days.length?shoppingDayPlan.days.map((item,index)=>(shoppingDayPlan.days.length===2?'Einkauf '+(index+1)+': ':'')+escapeHtml(item.day.name)+', '+formatOfferDate(item.day.date)+' · '+Math.round(item.score*100)+' % Angebotsabdeckung · '+item.available.length+' passende Angebote'+(item.markets.length?' · '+escapeHtml(item.markets.slice(0,2).join(' + ')):'')).join('<br>'):escapeHtml(shoppingDayPlan.reason))+'</p><small>'+escapeHtml(shoppingDayPlan.reason)+(shoppingDayPlan.unclearCount?' '+shoppingDayPlan.unclearCount+' Angebote ohne eindeutigen Zeitraum wurden bei der Tagesplanung nicht berücksichtigt.':'')+'</small></section>';
+      const summary=shoppingDayMarkup+'<section class="merchant-recommendation-wrap"><p class="merchant-kicker">EINKAUFSEMPFEHLUNG · PLZ '+escapeHtml(zipInput)+'</p><div class="merchant-recommendations-grid"><article class="merchant-recommendation merchant-recommendation-card"><span class="merchant-choice-label">Ein Markt</span><h3>'+escapeHtml(best.name)+'</h3><strong class="merchant-coverage">'+Math.round(best.weightedCoverage*100)+' % gewichtete Abdeckung</strong><p>'+best.ingredientCount+' von '+currentShoppingIngredients.length+' Zutaten · '+best.offers.length+' Angebote · Günstigste Auswahl: '+escapeHtml(oneMarketDetail)+'</p></article><article class="merchant-recommendation merchant-recommendation-card merchant-recommendation-pair"><span class="merchant-choice-label">Zwei Märkte</span><h3>'+escapeHtml(pairName)+'</h3><strong class="merchant-coverage">'+Math.round((useSavedRecommendation?savedRecommendation.score/100:(pair?.weightedCoverage??best.weightedCoverage))*100)+' % gewichtete Abdeckung</strong><p>'+(pair?pair.ingredientCount:best.ingredientCount)+' von '+currentShoppingIngredients.length+' Zutaten · '+pairExplanation+' · Günstigste Auswahl: '+escapeHtml(pairDetail)+'</p></article></div><small>'+recommendationNote+'</small></section>';
       const merchantCards=merchants.map((merchant,index)=>{
         const ingredientSections=merchant.ingredientGroups.map(group=>{
           const items=group.offers.map(item=>{
