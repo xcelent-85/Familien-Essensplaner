@@ -370,7 +370,7 @@ function renderWeekIngredients(day,dish,servings){
   target.innerHTML='<strong class="week-ingredients-title">Zutaten</strong>'+ingredients.map(line=>{
     const item=parseShoppingIngredient(line,factor);
     const quantity=item.amount===null?"":formatIngredientQuantity(item);
-    return '<label class="week-ingredient"><input type="checkbox"><span>'+escapeHtml(quantity+item.name)+'</span></label>';
+    return '<label class="week-ingredient"><input type="checkbox" data-shopping-key="'+escapeHtml(item.key)+'" '+(shoppingChecks[item.key]?"checked":"")+'><span>'+escapeHtml(quantity+item.name)+'</span></label>';
   }).join("");
 }
 function getDishVisual(title){
@@ -411,7 +411,7 @@ function renderWeekPlan(){
     const ingredientMarkup=selectedDish&&Array.isArray(selectedDish.ingredients)&&selectedDish.ingredients.length?'<strong class="week-ingredients-title">Zutaten (für '+servings+' Personen)</strong>'+selectedDish.ingredients.map(line=>{
       const item=parseShoppingIngredient(line,servings/(Number(selectedDish.servings)||3));
       const quantity=item.amount===null?"":formatIngredientQuantity(item);
-      return '<label class="week-ingredient"><input type="checkbox"><span>'+escapeHtml(quantity+item.name)+'</span></label>';
+      return '<label class="week-ingredient"><input type="checkbox" data-shopping-key="'+escapeHtml(item.key)+'" '+(shoppingChecks[item.key]?"checked":"")+'><span>'+escapeHtml(quantity+item.name)+'</span></label>';
     }).join(""):'<p class="week-ingredients-empty">Wähle ein Gericht, um die Zutaten zu sehen.</p>';
     const title=selectedDish?escapeHtml(selectedDish.title):"Noch kein Gericht geplant";
     return '<article class="week-day"><div class="week-day-heading"><strong>'+day.name+'</strong><span>'+format(day.date)+'</span></div><div class="week-dish-visual" aria-hidden="true">'+(selectedDish?.image?'<img src="'+escapeHtml(selectedDish.image)+'" alt="'+escapeHtml(selectedDish.title)+'" loading="lazy">':'<span>'+getDishVisual(selectedDish?.title)+'</span>')+'</div><h3 class="week-dish-title">'+title+'</h3><div class="week-servings-row"><span>Portionen:</span><div class="week-serving-control"><button type="button" data-serving-change="-1" aria-label="Eine Portion weniger">−</button><input class="week-servings" data-date="'+day.iso+'" type="number" min="1" max="30" value="'+servings+'" aria-label="Portionen für '+day.name+'"><button type="button" data-serving-change="1" aria-label="Eine Portion mehr">+</button></div></div>'+recipeButton+'<div class="week-edit-controls"><label>Gericht suchen<input class="week-dish-search" data-date="'+day.iso+'" type="search" placeholder="z. B. Spaghetti …" aria-label="Gericht für '+day.name+' suchen" autocomplete="off"></label><div class="week-dish-search-results" data-date="'+day.iso+'" aria-live="polite"><p class="week-search-hint">Tippe einen Gerichtenamen ein.</p></div><label>Oder Gericht aus der Liste wählen<select class="week-dish-select" data-date="'+day.iso+'">'+options+'</select></label></div><div class="week-ingredients" id="week-ingredients-'+day.iso+'">'+ingredientMarkup+'</div></article>';
@@ -947,6 +947,10 @@ function renderShoppingList(reveal=true,useSavedPlan=false){
   const list=[...totals.values()].sort((a,b)=>a.name.localeCompare(b.name,"de"));
   currentShoppingListItems=list;
   currentShoppingIngredients=list.map(item=>item.name);
+  const activeShoppingKeys=new Set(list.map(item=>item.key));
+  let removedStaleChecks=false;
+  Object.keys(shoppingChecks).forEach(key=>{if(!activeShoppingKeys.has(key)){delete shoppingChecks[key];removedStaleChecks=true;}});
+  if(removedStaleChecks)saveShoppingChecks();
   currentShoppingIngredientRecords=list.map(item=>({name:item.name,category:item.category||"complement"}));
   const marketPlanContainer=$("#shopping-market-plan");
   if(marketPlanContainer){marketPlanContainer.hidden=true;marketPlanContainer.innerHTML="";}
@@ -974,6 +978,7 @@ function handleShoppingItemCheck(event){
 }
 $("#shopping-list-items").addEventListener("change",handleShoppingItemCheck);
 $("#shopping-market-plan").addEventListener("change",handleShoppingItemCheck);
+$("#week-grid").addEventListener("change",handleShoppingItemCheck);
 $("#create-shopping-list").addEventListener("click",renderShoppingList);
 
 let currentShoppingIngredients=[];
