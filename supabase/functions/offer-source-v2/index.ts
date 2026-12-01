@@ -233,6 +233,8 @@ function buildDateDiagnostics(candidates: Array<Record<string, unknown>>, pageTe
       hasDateFields: fields.some((field) => Boolean(candidate[field])),
       hasDateInContext: Boolean(contextMatch || validityMatch),
       example: validityText || contextMatch?.[0] || validityMatch?.[0] || null,
+      fieldExample: fields.filter((field) => candidate[field] !== null && candidate[field] !== undefined && candidate[field] !== "")
+        .map((field) => field + "=" + String(candidate[field])).join(" · ") || null,
     };
   });
   datePattern.lastIndex = 0;
@@ -245,6 +247,7 @@ function buildDateDiagnostics(candidates: Array<Record<string, unknown>>, pageTe
     pageTextDateMentions: pageMentions.length,
     pageDateExamples: pageMentions,
     candidateDateExamples: rows.map((row) => row.example).filter(Boolean).slice(0, 5),
+    candidateFieldExamples: rows.map((row) => row.fieldExample).filter(Boolean).slice(0, 5),
   };
 }
 
