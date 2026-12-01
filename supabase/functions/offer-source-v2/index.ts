@@ -708,7 +708,7 @@ Deno.serve(async (req: Request) => {
       } catch (error) {
         return { query, candidates: [], offerCount: 0, brochureCount: 0, url: null, reachable: false, error: error instanceof Error ? error.message : "KaufDA-Abruf fehlgeschlagen" };
       }
-    }));
+    });
     kaufdaResult = {
       id: "kaufda",
       name: "KaufDA · PLZ " + location.zip + " (" + location.city + ")",
@@ -791,7 +791,7 @@ Deno.serve(async (req: Request) => {
         checkedAt: new Date().toISOString(),
       };
     }
-  }));
+  });
 
   return new Response(JSON.stringify({
     ok: true,
