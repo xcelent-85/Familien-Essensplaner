@@ -743,7 +743,8 @@ async function fetchOfferSourcesInBatches(zip,queries,batchSize=8){
           candidatesWithDateInContext:(prior.candidatesWithDateInContext||0)+(next.candidatesWithDateInContext||0),
           pageTextDateMentions:(prior.pageTextDateMentions||0)+(next.pageTextDateMentions||0),
           pageDateExamples:[...(prior.pageDateExamples||[]),...(next.pageDateExamples||[])].slice(0,8),
-          candidateDateExamples:[...(prior.candidateDateExamples||[]),...(next.candidateDateExamples||[])].slice(0,5)
+          candidateDateExamples:[...(prior.candidateDateExamples||[]),...(next.candidateDateExamples||[])].slice(0,5),
+          candidateFieldExamples:[...(prior.candidateFieldExamples||[]),...(next.candidateFieldExamples||[])].slice(0,8)
         };
       }
       const validityTexts=[target.validityText,source.validityText].filter(Boolean);
