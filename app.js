@@ -940,7 +940,7 @@ function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShopp
   merchants.forEach(merchant=>merchant.ingredientGroups.forEach(group=>{
     const record=coverageIngredients.find(item=>normalizeOfferKey(item.name)===group.key);
     if(!record)return;
-    group.offers.forEach(offer=>if(record.byMarket instanceof Map)record.byMarket.set(merchant.name,Math.max(record.byMarket.get(merchant.name)||0,offerReliability(offer))));
+    group.offers.forEach(offer=>{if(record.byMarket instanceof Map)record.byMarket.set(merchant.name,Math.max(record.byMarket.get(merchant.name)||0,offerReliability(offer)));});
   }));
   const first=merchants[0];
   if(merchants.length<2)return {
