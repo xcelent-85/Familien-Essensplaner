@@ -567,7 +567,7 @@ function scoreDishAgainstOffers(dish,candidates){
   for(let i=0;i<markets.length;i++)for(let j=i+1;j<markets.length;j++)marketSets.push([markets[i],markets[j]]);
   const coverageFor=set=>{
     const groups={main:[],complement:[],pantry:[]};
-    ingredientScores.forEach(item=>groups[item.category].push(set.reduce((best,market)=>Math.max(best,item.byMarket.get(market)||0),0)));
+    ingredientScores.forEach(item=>groups[item.category].push(set.reduce((best,market)=>Math.max(best,(item.byMarket instanceof Map ? item.byMarket.get(market) : 0)||0),0)));
     const weights={main:0.6,complement:0.3,pantry:0.1};let total=0,weightTotal=0;
     Object.keys(groups).forEach(category=>{if(!groups[category].length)return;const coverage=groups[category].reduce((sum,value)=>sum+value,0)/groups[category].length;total+=coverage*weights[category];weightTotal+=weights[category];});
     return weightTotal?total/weightTotal:0;
@@ -578,7 +578,7 @@ function scoreDishAgainstOffers(dish,candidates){
 }
 function scoreMarketCoverage(ingredients,set){
   const groups={main:[],complement:[],pantry:[]};
-  ingredients.forEach(item=>groups[item.category||"complement"].push(set.reduce((best,market)=>Math.max(best,item.byMarket.get(market)||0),0)));
+  ingredients.forEach(item=>groups[item.category||"complement"].push(set.reduce((best,market)=>Math.max(best,(item.byMarket instanceof Map ? item.byMarket.get(market) : 0)||0),0)));
   const weights={main:0.6,complement:0.3,pantry:0.1};let total=0,weightTotal=0;
   Object.keys(groups).forEach(category=>{
     if(!groups[category].length)return;
@@ -610,7 +610,7 @@ function scoreWeeklyMarketSet(weeklySelections,candidates){
     });
   });
   const records=[...ingredients.values()],ranked=rankIngredientMarketSets(records),best=ranked[0]||{set:[],score:0};
-  const covered=records.filter(item=>best.set.some(market=>(item.byMarket.get(market)||0)>0));
+  const covered=records.filter(item=>best.set.some(market=>((item.byMarket instanceof Map ? item.byMarket.get(market) : 0)||0)>0));
   return {markets:best.set,score:Math.round(best.score*100),coveredCount:covered.length,totalCount:records.length,mainCovered:covered.filter(item=>item.category==="main").length};
 }
 function selectWeeklyDishes(dishes,offerScores,count){
@@ -899,7 +899,7 @@ function buildMerchantOfferSummary(matches,ingredientRecords=currentShoppingIngr
   matches.forEach(match=>(match.matchedIngredients||[]).forEach(name=>{
     const record=records.find(item=>normalizeOfferKey(item.name)===normalizeOfferKey(name));
     const market=canonicalFoodMerchant(match.sourceName||match.sourceId);
-    if(record&&market)record.byMarket.set(market,Math.max(record.byMarket.get(market)||0,offerReliability(match)));
+    if(record&&market)if(record.byMarket instanceof Map)record.byMarket.set(market,Math.max(record.byMarket.get(market)||0,offerReliability(match)));
   }));
   matches.forEach(item=>{
     const name=canonicalFoodMerchant(item.sourceName||item.sourceId);
@@ -940,7 +940,7 @@ function buildTwoMerchantRecommendation(merchants,ingredientRecords=currentShopp
   merchants.forEach(merchant=>merchant.ingredientGroups.forEach(group=>{
     const record=coverageIngredients.find(item=>normalizeOfferKey(item.name)===group.key);
     if(!record)return;
-    group.offers.forEach(offer=>record.byMarket.set(merchant.name,Math.max(record.byMarket.get(merchant.name)||0,offerReliability(offer))));
+    group.offers.forEach(offer=>if(record.byMarket instanceof Map)record.byMarket.set(merchant.name,Math.max(record.byMarket.get(merchant.name)||0,offerReliability(offer))));
   }));
   const first=merchants[0];
   if(merchants.length<2)return {
