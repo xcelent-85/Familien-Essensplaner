@@ -1,4 +1,5 @@
 // Alpha 0.4.2: KaufDA offer validity fields are shown in source diagnostics.
+// Diagnostic arrays are retained when multiple offer-query batches are merged.
 const APP_BUILD_ID="Alpha 0.4.2";
 
 // Offer validity: normalize source dates and avoid recommending expired or future offers.
