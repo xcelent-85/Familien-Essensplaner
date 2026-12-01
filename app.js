@@ -942,6 +942,7 @@ function renderShoppingList(reveal=true,useSavedPlan=false){
       else if(!existing)totals.set(item.key,{...item,category,days:[day.name],recipes:[dish.title]});
       else if(!existing.days.includes(day.name))existing.days.push(day.name);
       if(existing&&!existing.recipes?.includes(dish.title))existing.recipes=[...(existing.recipes||[]),dish.title];
+      if(existing&&!existing.recipes?.includes(dish.title))existing.recipes=[...(existing.recipes||[]),dish.title];
       if(existing&&(category==="main"||(category==="complement"&&existing.category==="pantry")))existing.category=category;
     });
   });
@@ -1146,7 +1147,7 @@ function renderShoppingMarketPlan(recommendation,ingredientRecords,dayPlan){
     const key=escapeHtml(item.key);
     const offer=pricedOfferFor(groups,normalizeOfferKey(item.name));
     const price=offer?'<strong class="shopping-item-price">'+formatOfferPrice(offer)+'</strong>':'';
-    return '<label class="shopping-item"><input type="checkbox" data-shopping-key="'+key+'" '+(shoppingChecks[item.key]?"checked":"")+'><span class="shopping-item-copy"><strong>'+escapeHtml(quantity+item.name)+'</strong><small>'+escapeHtml((item.days||[]).join(", "))+'</small></span>'+price+'</label>';
+    return '<label class="shopping-item"><input type="checkbox" data-shopping-key="'+key+'" '+(shoppingChecks[item.key]?"checked":"")+'><span class="shopping-item-copy"><strong>'+escapeHtml(quantity+item.name)+'</strong><small>'+escapeHtml((item.days||[]).join(", "))+(item.recipes?.length?' · '+item.recipes.join(", "):'')+'</small></span>'+price+'</label>';
   }).join("");
   const card=(number,market,rows,keys,groups,open)=>{
     if(!rows.length)return "";
