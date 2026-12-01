@@ -194,6 +194,21 @@ function cleanText(value: string): string {
     .trim();
 }
 
+function safeHttpUrl(value: unknown, baseUrl: string): string | null {
+  const raw = typeof value === "string"
+    ? value
+    : value && typeof value === "object"
+      ? String((value as Record<string, unknown>).url ?? (value as Record<string, unknown>).href ?? (value as Record<string, unknown>).uri ?? "")
+      : "";
+  if (!raw || raw.startsWith("#") || /^javascript:/i.test(raw)) return null;
+  try {
+    const url = new URL(raw, baseUrl);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function pageText(html: string): string {
   return cleanText(
     html
@@ -343,6 +358,18 @@ function extractKauflandLinkCandidates(html: string, source: StoreSource) {
   for (const match of html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)) {
     const text = cleanText(match[1]);
     if (text.length < 8 || text.length > 260) continue;
+    const hrefMatch = match[0].match(/\bhref\s*=\s*(["'])(.*?)\1/i);
+    const resolvedHref = hrefMatch ? safeHttpUrl(decodeEntities(hrefMatch[2]), source.url) : null;
+    let offerUrl: string | null = null;
+    if (resolvedHref) {
+      try {
+        const parsed = new URL(resolvedHref);
+        const sourceHost = new URL(source.url).hostname;
+        if (parsed.hostname === sourceHost || parsed.hostname.endsWith(".kaufland.de") || parsed.hostname === "kaufland.de") {
+          offerUrl = resolvedHref;
+        }
+      } catch {}
+    }
     if (/\b(?:gültig\s+vom|jetzt\s+blättern|leckere\s+rezepte|rezepte\s+jeden\s+tag|rezeptidee\s+finden)\b/i.test(text)) continue;
 
     // Grundpreise und Preise pro Anwendung sind keine Angebotspreise.
@@ -412,6 +439,7 @@ function extractKauflandLinkCandidates(html: string, source: StoreSource) {
       validityText: getValidity(text),
       sourceId: source.id,
       sourceUrl: source.url,
+      ...(offerUrl ? { offerUrl } : {}),
       extractionMethod: "kaufland_offer_link",
       retailerId: source.retailerId ?? source.id,
       sourcePriority: source.priority ?? 2,
@@ -686,6 +714,14 @@ async function fetchKaufdaCandidates(query: string, location: KaufdaLocation) {
     if (!isRelevantFoodCandidate(productName, { id: "kaufda", name: "KaufDA", url: url.toString(), scope: "regional_prospect", priceMode: "first" })) return [];
     const parentId = String(offer?.parentContent?.id ?? "");
     const brochure = brochureById.get(parentId);
+    const offerUrl = safeHttpUrl(
+      offer?.url ?? offer?.offerUrl ?? offer?.detailUrl ?? offer?.link ?? offer?.href ?? offer?.canonicalUrl,
+      "https://www.kaufda.de",
+    );
+    const brochureUrl = safeHttpUrl(
+      brochure?.url ?? brochure?.brochureUrl ?? brochure?.link ?? brochure?.canonicalUrl ?? offer?.parentContent?.url,
+      "https://www.kaufda.de",
+    );
     return [{
       productName,
       brand: offer?.brand ? String(offer.brand) : null,
@@ -694,6 +730,8 @@ async function fetchKaufdaCandidates(query: string, location: KaufdaLocation) {
       priceByBaseUnit: offer?.prices?.priceByBaseUnit ? String(offer.prices.priceByBaseUnit) : null,
       sourceId: "kaufda",
       sourceUrl: url.toString(),
+      ...(offerUrl ? { offerUrl } : {}),
+      ...(brochureUrl ? { brochureUrl } : {}),
       sourceName: "KaufDA · " + publisherName,
       retailerId: String(offer?.publisherId ?? publisherName),
       publisherName,
