@@ -604,7 +604,7 @@ function buildShoppingDayPlan(matches,ingredientRecords,days=getWeekDates()){
  const datedMatches=(matches||[]).filter(match=>match.offerValidity?.status==="active");
  const unclearCount=(matches||[]).filter(match=>match.offerValidity?.status==="unclear").length;
  const evaluate=day=>{
-  const date=day.date;
+  const date=day.iso;
   const available=datedMatches.filter(match=>{
    const from=match.offerValidity?.from,until=match.offerValidity?.until;
    return (!from||date>=from)&&(!until||date<=until);
