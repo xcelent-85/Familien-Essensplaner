@@ -437,6 +437,7 @@ function extractAktionspreisLinkCandidates(html: string, source: StoreSource) {
       price: prices[0],
       currency: "EUR",
       context: block.slice(0, 240),
+      validityText: getValidity(block),
       sourceId: source.id,
       sourceUrl: source.url,
       extractionMethod: source.id.endsWith("-meinprospekt") ? "meinprospekt_offer_link_candidate" : "aktionspreis_offer_link_candidate",
