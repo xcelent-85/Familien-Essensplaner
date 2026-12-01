@@ -907,6 +907,8 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
   max-height:100% !important;
   object-fit:fill !important;
   object-position:center !important;
+  transform:translateY(-8px) scale(1.05) !important;
+  transform-origin:center center !important;
   flex:none !important;
 }
 @media(max-width:560px){
