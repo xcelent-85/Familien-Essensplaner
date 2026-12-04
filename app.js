@@ -709,13 +709,13 @@ function weeklyMainIngredientFamilies(item){
   const families=new Set();
   names.forEach(name=>{
     const value=normalizeOfferText(name);
-    if(/\\b(?:reis|basmatireis|milchreis|parboiledreis|langkornreis)\\b/.test(value))families.add("reis");
-    else if(/\\b(?:nudeln|pasta|spaghetti|penne|fusilli|gnocchi|lasagne)\\b/.test(value))families.add("pasta");
-    else if(/\\b(?:kartoffel|kartoffeln)\\b/.test(value))families.add("kartoffeln");
-    else if(/\\b(?:hackfleisch|hack|rinderhack)\\b/.test(value))families.add("hackfleisch");
-    else if(/\\b(?:hähnchen|huhn|pute|putenbrust)\\b/.test(value))families.add("gefluegel");
-    else if(/\\b(?:rindfleisch|rind|gulasch)\\b/.test(value))families.add("rind");
-    else if(/\\b(?:fisch|lachs|kabeljau|forelle|thunfisch)\\b/.test(value))families.add("fisch");
+    if(/\b(?:reis|basmatireis|milchreis|parboiledreis|langkornreis)\b/.test(value))families.add("reis");
+    else if(/\b(?:nudeln|pasta|spaghetti|penne|fusilli|gnocchi|lasagne)\b/.test(value))families.add("pasta");
+    else if(/\b(?:kartoffel|kartoffeln)\b/.test(value))families.add("kartoffeln");
+    else if(/\b(?:hackfleisch|hack|rinderhack)\b/.test(value))families.add("hackfleisch");
+    else if(/\b(?:hähnchen|huhn|pute|putenbrust)\b/.test(value))families.add("gefluegel");
+    else if(/\b(?:rindfleisch|rind|gulasch)\b/.test(value))families.add("rind");
+    else if(/\b(?:fisch|lachs|kabeljau|forelle|thunfisch)\b/.test(value))families.add("fisch");
     else families.add(value||"sonstiges");
   });
   return [...families];
@@ -1096,9 +1096,9 @@ function findOfferMatches(ingredients,candidates){
     const productWords=offerWords(productName);
     const matched=ingredients.filter(ingredient=>{
       const normalizedIngredient=normalizeOfferText(ingredient);
-      const isRegularRice=/\\b(?:reis|basmatireis|langkornreis|parboiledreis)\\b/.test(normalizedIngredient)&&! /\\bmilchreis\\b/.test(normalizedIngredient);
+      const isRegularRice=/\b(?:reis|basmatireis|langkornreis|parboiledreis)\b/.test(normalizedIngredient)&&! /\bmilchreis\b/.test(normalizedIngredient);
       // Kombi-/Dessertangebote mit Milchreis dürfen normale Reisgerichte nicht abdecken.
-      if(isRegularRice&&/\\b(?:milchreis|grießpudding|griesspudding)\\b/.test(normalizedProduct))return false;
+      if(isRegularRice&&/\b(?:milchreis|grießpudding|griesspudding)\b/.test(normalizedProduct))return false;
       const aliases=offerAliasPhrases(ingredient);
       if(aliases.some(alias=>phraseMatches(productName,alias)))return true;
       if(aliases.length===1&&aliases[0]===String(ingredient||"").trim()){
