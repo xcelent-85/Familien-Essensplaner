@@ -1392,7 +1392,7 @@ function getOfferSourceLinkLabel(item){
   if(item?.brochureUrl&&link===item.brochureUrl)return "Prospekt öffnen ↗";
   try{
     const host=new URL(link).hostname.toLowerCase();
-    if(host==="kaufda.de"||host.endsWith(".kaufda.de"))return "KaufDA-Suche öffnen ↗";
+    if(host==="kaufda.de"||host.endsWith(".kaufda.de"))return item?.brochureUrl&&link===item.brochureUrl?"KaufDA-Prospektseite öffnen ↗":"KaufDA-Angebot öffnen ↗";
     if(host==="meinprospekt.de"||host.endsWith(".meinprospekt.de"))return "Prospekt öffnen ↗";
     if(host==="aktionspreis.de"||host.endsWith(".aktionspreis.de"))return "Angebotsseite öffnen ↗";
   }catch(error){}
