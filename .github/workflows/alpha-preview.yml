@@ -1,5 +1,5 @@
 name: Alpha Vorschau 0.2 bis 0.4
-# Alpha 0.4.7 wird im bestehenden Vorschaupfad /alpha-0.4/ veröffentlicht.
+# Alpha 0.4.7 mit 300 Rezepten wird im bestehenden Vorschaupfad /alpha-0.4/ veröffentlicht.
 
 on:
   push:
