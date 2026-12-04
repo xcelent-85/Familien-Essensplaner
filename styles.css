@@ -592,8 +592,8 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
 #dishes-section .button-green{background:#80502b;color:#fff;border:1px solid #704322}
 #dishes-section .dish-editor{background:#fffaf1;border-color:#e8d6bb}
 #dishes-section .dish-discovery-tools{
-  grid-template-columns:minmax(220px,2fr) repeat(3,minmax(130px,1fr));
-  gap:10px;margin:20px 0 14px
+  grid-template-columns:minmax(190px,2fr) repeat(4,minmax(125px,1fr));
+  gap:8px;margin:16px 0 10px
 }
 #dishes-section .dish-discovery-tools input,
 #dishes-section .dish-discovery-tools select{
