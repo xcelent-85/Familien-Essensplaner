@@ -724,8 +724,17 @@ async function fetchKaufdaCandidates(query: string, location: KaufdaLocation) {
       offer?.url ?? offer?.offerUrl ?? offer?.detailUrl ?? offer?.link ?? offer?.href ?? offer?.canonicalUrl,
       "https://www.kaufda.de",
     );
+    const brochurePage = Number(offer?.parentContent?.page?.number);
+    const offerId = String(offer?.id ?? "");
+    // KaufDA verknüpft Angebote mit einer konkreten Prospektseite.
+    // Das contentViewer-Muster wird nur verwendet, wenn Content-ID, Seite und Angebots-ID vorliegen.
+    const contentViewerUrl = parentId && offerId && Number.isInteger(brochurePage) && brochurePage > 0
+      ? "https://www.kaufda.de/contentViewer/static/" + encodeURIComponent(parentId)
+        + "?page=" + brochurePage + "&productId=" + encodeURIComponent(offerId)
+      : null;
     const brochureUrl = safeHttpUrl(
-      brochure?.url ?? brochure?.brochureUrl ?? brochure?.link ?? brochure?.canonicalUrl ?? offer?.parentContent?.url,
+      brochure?.url ?? brochure?.brochureUrl ?? brochure?.link ?? brochure?.canonicalUrl
+        ?? offer?.parentContent?.url ?? contentViewerUrl,
       "https://www.kaufda.de",
     );
     return [{
