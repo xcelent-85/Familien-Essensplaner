@@ -1050,7 +1050,10 @@ function offerAliasPhrases(ingredient){
     {test:/\b(?:geriebener kase|kase|gouda|emmentaler|mozzarella|parmesan|feta)\b/,aliases:["geriebener käse","gouda","emmentaler","mozzarella","parmesan","feta","schnittkäse"]},
     {test:/\b(?:sahne|schlagsahne|kochsahne)\b/,aliases:["sahne","schlagsahne","koch sahne","cremefine"]},
     {test:/\b(?:reis|basmatireis|langkornreis|parboiledreis)\b/,aliases:["reis","basmati reis","basmatireis","langkornreis","parboiled reis"]},
-    {test:/\b(?:brokkoli|blumenkohl|paprika|zucchini)\b/,aliases:["brokkoli","blumenkohl","paprika","zucchini"]},
+    {test:/\bbrokkoli\b/,aliases:["brokkoli"]},
+    {test:/\bblumenkohl\b/,aliases:["blumenkohl"]},
+    {test:/\bpaprika\b/,aliases:["paprika","paprikaschote","paprikaschoten","spitzpaprika","blockpaprika"]},
+    {test:/\bzucchini\b/,aliases:["zucchini","courgette","courgettes"]},
   ];
   const group=groups.find(item=>item.test.test(text));
   return group?group.aliases:[String(ingredient||"").trim()];
