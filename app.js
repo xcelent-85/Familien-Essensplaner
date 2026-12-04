@@ -1,6 +1,6 @@
 // Alpha 0.4.2: KaufDA offer validity fields are shown in source diagnostics.
 // Diagnostic arrays are retained when multiple offer-query batches are merged.
-const APP_BUILD_ID="Alpha 0.4.4";
+const APP_BUILD_ID="Alpha 0.4.5";
 
 // Offer validity: normalize source dates and avoid recommending expired or future offers.
 function parseOfferDate(value){
@@ -570,7 +570,7 @@ function getRecipeOfferQueries(dishes){
     const current=frequency.get(key)||{name:item.name,weight:0,count:0};
     current.weight+=category==="main"?3:1;current.count++;frequency.set(key,current);
   }));
-  return [...frequency.values()].sort((a,b)=>b.weight-a.weight||b.count-a.count||a.name.localeCompare(b.name,"de")).slice(0,8).map(item=>item.name);
+  return [...frequency.values()].sort((a,b)=>b.weight-a.weight||b.count-a.count||a.name.localeCompare(b.name,"de")).slice(0,24).map(item=>item.name);
 }
 function offerReliability(candidate){
   if(candidate.offerValidity?.status==="unclear")return 0.35;
@@ -584,7 +584,7 @@ function offerReliability(candidate){
 }
 function scoreDishAgainstOffers(dish,candidates){
   const ingredients=dishIngredientRecords(dish);
-  if(!ingredients.length)return {score:0,matched:[],mainMatched:[],markets:[],marketScore:0};
+  if(!ingredients.length)return {score:0,matched:[],mainMatched:[],markets:[],marketScore:0,coverageRecords:[]};
   const matches=findOfferMatches(ingredients.map(item=>item.name),candidates);
   const ingredientScores=ingredients.map(item=>{
     const category=ingredientImportance(item.name,dish);
@@ -608,7 +608,7 @@ function scoreDishAgainstOffers(dish,candidates){
   };
   const ranked=marketSets.map(set=>({set,score:coverageFor(set)})).sort((a,b)=>b.score-a.score||a.set.length-b.set.length);
   const best=ranked[0]||{set:[],score:0};
-  return {score:Math.round(best.score*100),matched:ingredientScores.filter(item=>item.matched).map(item=>item.name),mainMatched:ingredientScores.filter(item=>item.category==="main"&&item.matched).map(item=>item.name),markets:best.set,offerCount:matches.length};
+  return {score:Math.round(best.score*100),matched:ingredientScores.filter(item=>item.matched).map(item=>item.name),mainMatched:ingredientScores.filter(item=>item.category==="main"&&item.matched).map(item=>item.name),markets:best.set,offerCount:matches.length,coverageRecords:ingredientScores.map(item=>({name:item.name,category:item.category,byMarket:item.byMarket}))};
 }
 function scoreMarketCoverage(ingredients,set){
   const groups={main:[],complement:[],pantry:[]};
@@ -704,20 +704,59 @@ function scoreWeeklyMarketSet(weeklySelections,candidates){
   return {markets,score:Math.round((recommendation?.weightedCoverage||0)*100),coveredCount:covered.length,totalCount:records.length,mainCovered:covered.filter(item=>item.category==="main").length,mainTotal};
 }
 function selectWeeklyDishes(dishes,offerScores,count){
-  const pool=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
-  const used=new Set(),usedCategories=new Map(),usedMain=new Map(),selected=[];
+  const pool=dishes
+    .filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20)
+    .map(dish=>({dish,score:offerScores.get(getDishOptionValue(dish))||{score:0,mainMatched:[],markets:[],coverageRecords:[]}}));
+  const beamWidth=24;
+  const evaluate=selected=>{
+    const ingredientMap=new Map();
+    selected.forEach(({score})=>(score.coverageRecords||[]).forEach(item=>{
+      const key=normalizeOfferKey(item.name);
+      if(!key)return;
+      const current=ingredientMap.get(key)||{name:item.name,category:item.category,byMarket:new Map()};
+      if(item.category==="main"||(item.category==="complement"&&current.category==="pantry"))current.category=item.category;
+      (item.byMarket instanceof Map?item.byMarket:new Map()).forEach((value,market)=>{
+        current.byMarket.set(market,Math.max(current.byMarket.get(market)||0,value||0));
+      });
+      ingredientMap.set(key,current);
+    }));
+    const records=[...ingredientMap.values()];
+    const marketCoverage=rankIngredientMarketSets(records)[0]?.score||0;
+    const averageOfferFit=selected.length?selected.reduce((sum,item)=>sum+(Number(item.score.score)||0)/100,0)/selected.length:0;
+    const categories=new Set(selected.map(item=>item.dish.category||"Sonstiges"));
+    const mainKeys=selected.map(item=>item.score.mainMatched?.[0]||item.dish.category||"Sonstiges");
+    const categoryDiversity=selected.length?categories.size/selected.length:0;
+    const mainDiversity=selected.length?new Set(mainKeys).size/selected.length:0;
+    const diversity=(categoryDiversity+mainDiversity)/2;
+    const prepAverage=selected.length?selected.reduce((sum,item)=>sum+(Number(item.dish.prep_minutes)||0),0)/selected.length:0;
+    // Angebotsabdeckung ist das Hauptziel; individuelle Passung und Abwechslung entscheiden mit.
+    const total=marketCoverage*0.65+averageOfferFit*0.25+diversity*0.10;
+    return {total,marketCoverage,averageOfferFit,diversity,prepAverage};
+  };
+  let beam=[{selected:[],used:new Set(),metrics:evaluate([])}];
   for(let day=0;day<count;day++){
-    const ranked=pool.filter(dish=>!used.has(getDishOptionValue(dish))).map(dish=>{
-      const score=offerScores.get(getDishOptionValue(dish))||{score:0,mainMatched:[],markets:[]};
-      const category=dish.category||"Sonstiges",mainKey=score.mainMatched[0]||category;
-      return {dish,score,total:score.score-(usedCategories.get(category)||0)*5-(usedMain.get(mainKey)||0)*7};
-    }).sort((a,b)=>b.total-a.total||((Number(a.dish.prep_minutes)||0)-(Number(b.dish.prep_minutes)||0))||a.dish.title.localeCompare(b.dish.title,"de"));
-    if(!ranked.length)break;
-    const choice=ranked[0];selected.push({...choice,dayIndex:day});used.add(getDishOptionValue(choice.dish));
-    const category=choice.dish.category||"Sonstiges",mainKey=choice.score.mainMatched[0]||category;
-    usedCategories.set(category,(usedCategories.get(category)||0)+1);usedMain.set(mainKey,(usedMain.get(mainKey)||0)+1);
+    const expanded=[];
+    beam.forEach(state=>{
+      pool.forEach(candidate=>{
+        const id=getDishOptionValue(candidate.dish);
+        if(state.used.has(id))return;
+        const selected=[...state.selected,candidate];
+        const used=new Set(state.used);used.add(id);
+        expanded.push({selected,used,metrics:evaluate(selected)});
+      });
+    });
+    expanded.sort((a,b)=>
+      b.metrics.total-a.metrics.total||
+      b.metrics.marketCoverage-a.metrics.marketCoverage||
+      b.metrics.averageOfferFit-a.metrics.averageOfferFit||
+      b.metrics.diversity-a.metrics.diversity||
+      a.metrics.prepAverage-b.metrics.prepAverage||
+      a.selected.map(item=>item.dish.title).join("|").localeCompare(b.selected.map(item=>item.dish.title).join("|"),"de")
+    );
+    beam=expanded.slice(0,beamWidth);
+    if(!beam.length)break;
   }
-  return selected;
+  return (beam[0]?.selected||[]).map((item,dayIndex)=>({...item,dayIndex}));
 }
 let weekSuggestions=[];
 let lastWeeklyOfferSnapshot=null;
