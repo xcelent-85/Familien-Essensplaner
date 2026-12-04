@@ -97,11 +97,21 @@ let pendingFamilyInvite=new URLSearchParams(window.location.search).get("familyI
 let inviteAcceptanceInProgress=false,acceptedFamilyInviteToken=null;
 let visibleDishes=[];
 let weekAvailableDishes=[];
-let dishQuickCategory="Alle";
 function showMessage(message){if(messageEl)messageEl.textContent=message;}
 function showFamilyMessage(message){const familyMessage=$("#family-message");if(familyMessage)familyMessage.textContent=message;showMessage(message);}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));}
 function setDishFormMessage(message){$("#dish-form-message").textContent=message;}
+function getDishPreparationMethods(dish){
+  const supplied=Array.isArray(dish.preparation_methods)?dish.preparation_methods.filter(Boolean):[];
+  if(supplied.length)return supplied;
+  const text=[dish.title,dish.category,dish.instructions].filter(Boolean).join(" ").toLocaleLowerCase("de-DE");
+  const methods=[];
+  if(/airfryer|heißluftfritteuse/.test(text))methods.push("Airfryer");
+  if(/backofen|ofen|auflaufform|blech/.test(text))methods.push("Backofen");
+  if(/pfanne|anbraten|braten|mitbraten/.test(text))methods.push("Pfanne");
+  if(/topf|suppe|eintopf|köcheln|salzwasser/.test(text))methods.push("Topf");
+  return [...new Set(methods)];
+}
 function renderDishes(dishes){
   const previousScrollLeft=dishGrid.scrollLeft;
   visibleDishes=[...(dishes||[])].sort((a,b)=>(a.title||"").localeCompare(b.title||"","de",{sensitivity:"base"}));
@@ -112,27 +122,24 @@ function renderDishes(dishes){
   const term=($("#dish-search")?.value||"").trim().toLocaleLowerCase("de-DE");
   const selectedCategory=categoryFilter?.value||"";
   const maxTime=Number($("#dish-time-filter")?.value)||0;
+  const selectedMethod=$("#dish-preparation-filter")?.value||"";
   const favoriteIds=JSON.parse(localStorage.getItem("familyPlannerFavorites")||"[]");
   const viewFilter=$("#dish-view-filter")?.value||"all";
-  const quickTerms={
-    "Fleisch":/hack|hähnchen|huhn|rind|schwein|fleisch|schnitzel|frikadelle|schinken/i,
-    "Fisch":/fisch|lachs|thunfisch|kabeljau|forelle|garnele/i,
-    "Suppen":/suppe|eintopf|brühe|cremesuppe/i,
-    "Vegetarisch":/vegetarisch|gemüse|feta|käse|omelett|kichererbse|linsen/i,
-    "Nudelgerichte":/nudel|pasta|penne|spaghetti|lasagne|gnocchi/i
-  };
   const filteredDishes=visibleDishes.filter(dish=>{
     const searchable=[dish.title,dish.category,...(dish.ingredients||[])].join(" ");
+    const methods=getDishPreparationMethods(dish);
+    const total=(Number(dish.prep_minutes)||0)+(Number(dish.cook_minutes)||0);
     return (viewFilter!=="favorites"||favoriteIds.includes((dish.is_catalog?"catalog:":"")+String(dish.id||dish.title)))&&
       (!selectedCategory||(dish.category||"Sonstiges")===selectedCategory)&&
-      (!maxTime||((Number(dish.prep_minutes)||0)+(Number(dish.cook_minutes)||0))<=maxTime)&&
-      (!term||searchable.toLocaleLowerCase("de-DE").includes(term))&&
-      (dishQuickCategory==="Alle"||quickTerms[dishQuickCategory]?.test(searchable));
+      (!maxTime||total<=maxTime)&&
+      (!selectedMethod||methods.includes(selectedMethod))&&
+      (!term||searchable.toLocaleLowerCase("de-DE").includes(term));
   });
   $("#dish-results-count").textContent=filteredDishes.length+" von "+visibleDishes.length+" Gerichten";
   dishGrid.innerHTML=filteredDishes.map(dish=>{
     const total=(Number(dish.prep_minutes)||0)+(Number(dish.cook_minutes)||0);
-    const detail=[dish.category||"Gericht",total?("ca. "+total+" Min."):""].filter(Boolean).join(" · ");
+    const activePrep=Number(dish.prep_minutes)||0;
+    const detail=[dish.category||"Gericht",activePrep?activePrep+" Min. aktive Vorbereitung":"",total?total+" Min. Gesamtzeit":""].filter(Boolean).join(" · ");
     const ingredients=Array.isArray(dish.ingredients)?dish.ingredients.join("\n"):"";
     const sourceFields=[dish.source_author,dish.source_title,dish.source_year,dish.source_attribution,dish.source_license].filter(Boolean);
     const sourceUrl=/^https:\/\//i.test(dish.source_url||"")?dish.source_url:null;
@@ -147,11 +154,6 @@ function renderDishes(dishes){
   const carouselMax=dishGrid.scrollWidth-dishGrid.clientWidth;
   $("#dish-carousel-prev").disabled=dishGrid.scrollLeft<=4;
   $("#dish-carousel-next").disabled=filteredDishes.length<=4||dishGrid.scrollLeft>=carouselMax-4;
-  $("#dish-quick-categories").querySelectorAll("[data-quick-category]").forEach(button=>{
-    const active=button.dataset.quickCategory===dishQuickCategory;
-    button.classList.toggle("active",active);
-    button.setAttribute("aria-pressed",String(active));
-  });
   $("#dish-count").textContent=visibleDishes.length+" Gerichte";
   $("#add-dish-button").hidden=!currentFamilyId;
   $("#dish-help").textContent=currentFamilyId?"Gerichte werden direkt in eurer gemeinsamen Familiensammlung gespeichert.":"Zum dauerhaften Hinzufügen und Bearbeiten bitte anmelden.";
@@ -162,7 +164,7 @@ function getWeekDishes(){
 }
 async function loadWeekDishes(){
   if(!supabaseClient){weekAvailableDishes=[...starterDishes];return weekAvailableDishes;}
-  const requests=[supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url,source_name,source_author,source_title,source_url,source_year,source_license,source_attribution,license_review_status").eq("is_published",true).order("title")];
+  const requests=[supabaseClient.from("recipe_catalog").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url,preparation_methods,source_name,source_author,source_title,source_url,source_year,source_license,source_attribution,license_review_status").eq("is_published",true).order("title")];
   if(currentFamilyId)requests.push(supabaseClient.from("dishes").select("id,title,description,category,prep_minutes,cook_minutes,servings,ingredients,instructions").eq("family_id",currentFamilyId).order("title"));
   if(currentUser)requests.push(supabaseClient.from("private_recipes").select("id,title,description,category,cuisine,prep_minutes,cook_minutes,servings,ingredients,instructions,image_url,tags,source_name,source_author,source_title,source_url,source_year,source_license,source_attribution,rights_status,editorial_status").eq("owner_id",currentUser.id).order("title"));
   let results=await Promise.all(requests);
@@ -354,6 +356,15 @@ let weekOffset=0;
 let currentWeekMeals=[];
 let weekDraftSelections={};
 let weekDayCount=Number(localStorage.getItem("familyPlannerWeekDayCount"))===7?7:5;
+function getWeeklyPrepLimit(){
+  const raw=$("#week-prep-profile")?.value??localStorage.getItem("familyPlannerPrepProfile")??"30";
+  const value=Number(raw);
+  return Number.isFinite(value)&&value>=0?value:30;
+}
+function getWeeklyPrepProfileLabel(){
+  const select=$("#week-prep-profile");
+  return select?.selectedOptions?.[0]?.textContent||"Alltag · bis 30 Min. aktive Vorbereitung";
+}
 const weekDays=["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
 function getWeekDates(count=weekDayCount){
   const monday=new Date();monday.setHours(12,0,0,0);
@@ -722,7 +733,7 @@ function weeklyMainIngredientFamilies(item){
 }
 function selectWeeklyDishes(dishes,offerScores,count){
   const pool=dishes
-    .filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20)
+    .filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length)
     .map(dish=>({dish,score:offerScores.get(getDishOptionValue(dish))||{score:0,mainMatched:[],markets:[],coverageRecords:[]}}));
   const beamWidth=24;
   const evaluate=selected=>{
@@ -843,8 +854,9 @@ async function generateWeeklySuggestions(){
     setLoading("Rezeptsammlung wird geladen …");
     message.textContent="Rezeptsammlung wird geladen …";
     const dishes=await loadWeekDishes();
-    const eligible=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20);
-    if(eligible.length<weekDayCount)throw new Error("Es gibt noch nicht genügend passende Rezepte mit Zutaten und höchstens 20 Minuten Vorbereitungszeit.");
+    const prepLimit=getWeeklyPrepLimit();
+    const eligible=dishes.filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&(!prepLimit||Number(dish.prep_minutes??0)<=prepLimit));
+    if(eligible.length<weekDayCount)throw new Error("Es gibt noch nicht genügend Rezepte mit vollständigen Zutaten innerhalb des gewählten Zeitprofils („"+getWeeklyPrepProfileLabel()+"“).");
     const zip=$("#offer-search-zip")?.value.trim()||"16816";
     if(!/^\d{5}$/.test(zip))throw new Error("Bitte eine gültige fünfstellige Postleitzahl eingeben.");
     const queries=getRecipeOfferQueries(eligible);
@@ -907,6 +919,8 @@ $("#show-week-plan").addEventListener("click",async()=>{
   $("#weekly-section").scrollIntoView({behavior:"smooth",block:"start"});
 });
 $("#week-day-count").value=String(weekDayCount);
+$("#week-prep-profile").value=localStorage.getItem("familyPlannerPrepProfile")||"30";
+$("#week-prep-profile").addEventListener("change",event=>localStorage.setItem("familyPlannerPrepProfile",event.target.value));
 $("#week-day-count").addEventListener("change",event=>{weekDayCount=Number(event.target.value)===7?7:5;localStorage.setItem("familyPlannerWeekDayCount",String(weekDayCount));renderWeekPlan();});
 $("#previous-week").addEventListener("click",async()=>{weekOffset--;if(currentFamilyId)await loadWeekPlan();else renderWeekPlan();});
 $("#next-week").addEventListener("click",async()=>{weekOffset++;if(currentFamilyId)await loadWeekPlan();else renderWeekPlan();});
@@ -1571,12 +1585,12 @@ if(window.supabase&&cfg?.supabaseUrl&&cfg?.supabaseKey){
   $("#logout-button").addEventListener("click",async()=>{const {error}=await supabaseClient.auth.signOut();showMessage(error?error.message:"Du wurdest abgemeldet.");});
 }else{statusEl.textContent="Verbindung nicht verfügbar";showMessage("Die Supabase-Bibliothek konnte nicht geladen werden. Bitte Seite neu laden.");}
 $("#dish-search").addEventListener("input",()=>renderDishes(visibleDishes));
-$("#dish-quick-categories").addEventListener("click",event=>{const button=event.target.closest("[data-quick-category]");if(!button)return;dishQuickCategory=button.dataset.quickCategory;renderDishes(visibleDishes);});
 $("#dish-carousel-prev").addEventListener("click",()=>{dishGrid.scrollBy({left:-dishGrid.clientWidth,behavior:"smooth"});});
 $("#dish-carousel-next").addEventListener("click",()=>{dishGrid.scrollBy({left:dishGrid.clientWidth,behavior:"smooth"});});
 dishGrid.addEventListener("scroll",()=>{const max=dishGrid.scrollWidth-dishGrid.clientWidth;$("#dish-carousel-prev").disabled=dishGrid.scrollLeft<=4;$("#dish-carousel-next").disabled=dishGrid.scrollLeft>=max-4;},{passive:true});
 $("#dish-category-filter").addEventListener("change",()=>renderDishes(visibleDishes));
 $("#dish-time-filter").addEventListener("change",()=>renderDishes(visibleDishes));
+$("#dish-preparation-filter").addEventListener("change",()=>renderDishes(visibleDishes));
 $("#dish-view-filter").addEventListener("change",()=>renderDishes(visibleDishes));
 $("#quick-nav-toggle").addEventListener("click",()=>$("#quick-nav").classList.toggle("collapsed"));
 $("#quick-nav-links").addEventListener("click",event=>{
