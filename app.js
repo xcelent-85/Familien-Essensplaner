@@ -732,9 +732,15 @@ function weeklyMainIngredientFamilies(item){
   return [...families];
 }
 function selectWeeklyDishes(dishes,offerScores,count){
+  // Hauptzutaten-Familien einmalig vorberechnen. Die frühere Version berechnete
+  // diese Werte für jedes Kandidatenpaar erneut und blockierte damit den Browser.
   const pool=dishes
     .filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length)
-    .map(dish=>({dish,score:offerScores.get(getDishOptionValue(dish))||{score:0,mainMatched:[],markets:[],coverageRecords:[]}}));
+    .map(dish=>{
+      const item={dish,score:offerScores.get(getDishOptionValue(dish))||{score:0,mainMatched:[],markets:[],coverageRecords:[]}};
+      item.families=weeklyMainIngredientFamilies(item);
+      return item;
+    });
   const beamWidth=24;
   const evaluate=selected=>{
     const ingredientMap=new Map();
@@ -757,28 +763,27 @@ function selectWeeklyDishes(dishes,offerScores,count){
     const mainDiversity=selected.length?new Set(mainKeys).size/selected.length:0;
     const diversity=(categoryDiversity+mainDiversity)/2;
     const prepAverage=selected.length?selected.reduce((sum,item)=>sum+(Number(item.dish.prep_minutes)||0),0)/selected.length:0;
-    // Angebotsabdeckung ist das Hauptziel; individuelle Passung und Abwechslung entscheiden mit.
     const total=marketCoverage*0.55+averageOfferFit*0.25+diversity*0.20;
     return {total,marketCoverage,averageOfferFit,diversity,prepAverage};
   };
-  let beam=[{selected:[],used:new Set(),metrics:evaluate([])}];
+  let beam=[{selected:[],used:new Set(),familyCounts:new Map(),metrics:evaluate([])}];
   for(let day=0;day<count;day++){
     const expanded=[];
     beam.forEach(state=>{
-      pool.forEach(candidate=>{
+      // Entspricht der bisherigen Regel: solange es noch eine nicht übernutzte
+      // Zutatenfamilie gibt, Kandidaten aus bereits zweimal genutzten Familien auslassen.
+      const alternatives=pool.filter(candidate=>
+        !candidate.families.some(family=>(state.familyCounts.get(family)||0)>=2)
+      );
+      const candidates=alternatives.length?alternatives:pool;
+      candidates.forEach(candidate=>{
         const id=getDishOptionValue(candidate.dish);
         if(state.used.has(id))return;
-        const candidateFamilies=weeklyMainIngredientFamilies(candidate);
-        const overused=candidateFamilies.some(family=>state.selected.filter(item=>weeklyMainIngredientFamilies(item).includes(family)).length>=2);
-        const hasAlternative=pool.some(other=>{
-          if(getDishOptionValue(other.dish)===id)return false;
-          const otherFamilies=weeklyMainIngredientFamilies(other);
-          return !otherFamilies.some(family=>state.selected.filter(item=>weeklyMainIngredientFamilies(item).includes(family)).length>=2);
-        });
-        if(overused&&hasAlternative)return;
         const selected=[...state.selected,candidate];
         const used=new Set(state.used);used.add(id);
-        expanded.push({selected,used,metrics:evaluate(selected)});
+        const familyCounts=new Map(state.familyCounts);
+        candidate.families.forEach(family=>familyCounts.set(family,(familyCounts.get(family)||0)+1));
+        expanded.push({selected,used,familyCounts,metrics:evaluate(selected)});
       });
     });
     expanded.sort((a,b)=>
