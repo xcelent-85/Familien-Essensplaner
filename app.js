@@ -703,6 +703,23 @@ function scoreWeeklyMarketSet(weeklySelections,candidates){
   const mainTotal=records.filter(item=>item.category==="main").length;
   return {markets,score:Math.round((recommendation?.weightedCoverage||0)*100),coveredCount:covered.length,totalCount:records.length,mainCovered:covered.filter(item=>item.category==="main").length,mainTotal};
 }
+function weeklyMainIngredientFamilies(item){
+  const records=(item.score?.coverageRecords||[]).filter(record=>record.category==="main");
+  const names=records.length?records.map(record=>record.name):[item.dish.category||"Sonstiges"];
+  const families=new Set();
+  names.forEach(name=>{
+    const value=normalizeOfferText(name);
+    if(/\\b(?:reis|basmatireis|milchreis|parboiledreis|langkornreis)\\b/.test(value))families.add("reis");
+    else if(/\\b(?:nudeln|pasta|spaghetti|penne|fusilli|gnocchi|lasagne)\\b/.test(value))families.add("pasta");
+    else if(/\\b(?:kartoffel|kartoffeln)\\b/.test(value))families.add("kartoffeln");
+    else if(/\\b(?:hackfleisch|hack|rinderhack)\\b/.test(value))families.add("hackfleisch");
+    else if(/\\b(?:hähnchen|huhn|pute|putenbrust)\\b/.test(value))families.add("gefluegel");
+    else if(/\\b(?:rindfleisch|rind|gulasch)\\b/.test(value))families.add("rind");
+    else if(/\\b(?:fisch|lachs|kabeljau|forelle|thunfisch)\\b/.test(value))families.add("fisch");
+    else families.add(value||"sonstiges");
+  });
+  return [...families];
+}
 function selectWeeklyDishes(dishes,offerScores,count){
   const pool=dishes
     .filter(dish=>Array.isArray(dish.ingredients)&&dish.ingredients.length&&Number(dish.prep_minutes??0)<=20)
@@ -730,7 +747,7 @@ function selectWeeklyDishes(dishes,offerScores,count){
     const diversity=(categoryDiversity+mainDiversity)/2;
     const prepAverage=selected.length?selected.reduce((sum,item)=>sum+(Number(item.dish.prep_minutes)||0),0)/selected.length:0;
     // Angebotsabdeckung ist das Hauptziel; individuelle Passung und Abwechslung entscheiden mit.
-    const total=marketCoverage*0.65+averageOfferFit*0.25+diversity*0.10;
+    const total=marketCoverage*0.55+averageOfferFit*0.25+diversity*0.20;
     return {total,marketCoverage,averageOfferFit,diversity,prepAverage};
   };
   let beam=[{selected:[],used:new Set(),metrics:evaluate([])}];
@@ -740,6 +757,14 @@ function selectWeeklyDishes(dishes,offerScores,count){
       pool.forEach(candidate=>{
         const id=getDishOptionValue(candidate.dish);
         if(state.used.has(id))return;
+        const candidateFamilies=weeklyMainIngredientFamilies(candidate);
+        const overused=candidateFamilies.some(family=>state.selected.filter(item=>weeklyMainIngredientFamilies(item).includes(family)).length>=2);
+        const hasAlternative=pool.some(other=>{
+          if(getDishOptionValue(other.dish)===id)return false;
+          const otherFamilies=weeklyMainIngredientFamilies(other);
+          return !otherFamilies.some(family=>state.selected.filter(item=>weeklyMainIngredientFamilies(item).includes(family)).length>=2);
+        });
+        if(overused&&hasAlternative)return;
         const selected=[...state.selected,candidate];
         const used=new Set(state.used);used.add(id);
         expanded.push({selected,used,metrics:evaluate(selected)});
@@ -1067,8 +1092,13 @@ function phraseMatches(product,alias){
 function findOfferMatches(ingredients,candidates){
   return candidates.map(candidate=>{
     const productName=String(candidate.productName||"");
+    const normalizedProduct=normalizeOfferText(productName);
     const productWords=offerWords(productName);
     const matched=ingredients.filter(ingredient=>{
+      const normalizedIngredient=normalizeOfferText(ingredient);
+      const isRegularRice=/\\b(?:reis|basmatireis|langkornreis|parboiledreis)\\b/.test(normalizedIngredient)&&! /\\bmilchreis\\b/.test(normalizedIngredient);
+      // Kombi-/Dessertangebote mit Milchreis dürfen normale Reisgerichte nicht abdecken.
+      if(isRegularRice&&/\\b(?:milchreis|grießpudding|griesspudding)\\b/.test(normalizedProduct))return false;
       const aliases=offerAliasPhrases(ingredient);
       if(aliases.some(alias=>phraseMatches(productName,alias)))return true;
       if(aliases.length===1&&aliases[0]===String(ingredient||"").trim()){
