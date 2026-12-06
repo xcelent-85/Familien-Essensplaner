@@ -11,6 +11,7 @@ on:
       - alpha-0.4.7
       - alpha-0.4.8
       - alpha-0.4.9
+      - alpha-0.4.10
   workflow_dispatch:
 
 permissions:
@@ -55,11 +56,11 @@ jobs:
           ref: alpha-0.4.7
           path: public/alpha-0.4
 
-      - name: Alpha 0.4.9 im bestehenden Vorschaupfad auschecken
-        if: github.ref == 'refs/heads/alpha-0.4.9' || github.ref == 'refs/heads/main'
+      - name: Alpha 0.4.10 im bestehenden Vorschaupfad auschecken
+        if: github.ref == 'refs/heads/alpha-0.4.10' || github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
         with:
-          ref: alpha-0.4.9
+          ref: alpha-0.4.10
           path: public/alpha-0.4
 
       - name: JavaScript-Syntax prüfen
