@@ -9,7 +9,6 @@ on:
       - alpha-0.4
       - alpha-0.4.7
       - alpha-0.4.8
-      - alpha-0.4.10
   workflow_dispatch:
 
 permissions:
