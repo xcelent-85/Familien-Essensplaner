@@ -2,4 +2,4 @@
 
 Gemeinsamer Familien-Essensplaner. Grundgerüst Version 1.0.
 
-Aktuelle Vorschau Alpha 0.4.8: Tagesgericht im Wochenplan zufällig wechseln.
+Aktuelle Vorschau Alpha 0.4.9: dezenteres Symbol zum zufälligen Tageswechsel im Wochenplan.
