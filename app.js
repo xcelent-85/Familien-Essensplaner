@@ -1,6 +1,6 @@
 // Alpha 0.4.2: KaufDA offer validity fields are shown in source diagnostics.
 // Diagnostic arrays are retained when multiple offer-query batches are merged.
-const APP_BUILD_ID="Alpha 0.4.8";
+const APP_BUILD_ID="Alpha 0.4.10";
 
 // Offer validity: normalize source dates and avoid recommending expired or future offers.
 function parseOfferDate(value){
@@ -1116,6 +1116,10 @@ function offerAliasPhrases(ingredient){
     {test:/\bblumenkohl\b/,aliases:["blumenkohl"]},
     {test:/\bpaprika\b/,aliases:["paprika","paprikaschote","paprikaschoten","spitzpaprika","blockpaprika"]},
     {test:/\bzucchini\b/,aliases:["zucchini","courgette","courgettes"]},
+    {test:/\b(?:butterschmalz|pflanzenol|sonnenblumenol|rapsol|bratol|speiseol)\b/,aliases:["butterschmalz","geklart butter","geklärte butter","pflanzenöl","sonnenblumenöl","rapsöl","bratöl","speiseöl"]},
+    {test:/\b(?:ravioli|tortellini|maultaschen)\b/,aliases:["ravioli","tortellini","maultaschen"]},
+    {test:/\b(?:schinkenspeck|speck|fruhstucksspeck|bacon)\b/,aliases:["schinkenspeck","speck","frühstücksspeck","bacon"]},
+    {test:/\bjagdwurst\b/,aliases:["jagdwurst"]},
   ];
   const group=groups.find(item=>item.test.test(text));
   return group?group.aliases:[String(ingredient||"").trim()];
@@ -1137,12 +1141,10 @@ function findOfferMatches(ingredients,candidates){
       // Kombi-/Dessertangebote mit Milchreis dürfen normale Reisgerichte nicht abdecken.
       if(isRegularRice&&/\b(?:milchreis|grießpudding|griesspudding)\b/.test(normalizedProduct))return false;
       const aliases=offerAliasPhrases(ingredient);
-      if(aliases.some(alias=>phraseMatches(productName,alias)))return true;
-      if(aliases.length===1&&aliases[0]===String(ingredient||"").trim()){
-        const words=offerWords(ingredient);
-        return words.some(word=>productWords.includes(word));
-      }
-      return false;
+      // Nur vollständige Begriffe bzw. ausdrücklich definierte Synonyme zulassen.
+      // Einzelne gemeinsame Wörter wie „frische“, „Stück“ oder „oder“ erzeugten
+      // zuvor zahlreiche fachlich falsche Treffer.
+      return aliases.some(alias=>phraseMatches(productName,alias));
     });
     return matched.length?{...candidate,matchedIngredients:matched}:null;
   }).filter(Boolean);
