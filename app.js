@@ -1,6 +1,6 @@
 // Alpha 0.4.2: KaufDA offer validity fields are shown in source diagnostics.
 // Diagnostic arrays are retained when multiple offer-query batches are merged.
-const APP_BUILD_ID="Alpha 0.4.7";
+const APP_BUILD_ID="Alpha 0.4.8";
 
 // Offer validity: normalize source dates and avoid recommending expired or future offers.
 function parseOfferDate(value){
@@ -425,7 +425,7 @@ function renderWeekPlan(){
       return '<label class="week-ingredient"><input type="checkbox" data-shopping-key="'+escapeHtml(item.key)+'" '+(shoppingChecks[item.key]?"checked":"")+'><span>'+escapeHtml(quantity+item.name)+'</span></label>';
     }).join(""):'<p class="week-ingredients-empty">Wähle ein Gericht, um die Zutaten zu sehen.</p>';
     const title=selectedDish?escapeHtml(selectedDish.title):"Noch kein Gericht geplant";
-    return '<article class="week-day"><div class="week-day-heading"><strong>'+day.name+'</strong><span>'+format(day.date)+'</span></div><div class="week-dish-visual" aria-hidden="true">'+(selectedDish?.image?'<img src="'+escapeHtml(selectedDish.image)+'" alt="'+escapeHtml(selectedDish.title)+'" loading="lazy">':'<span>'+getDishVisual(selectedDish?.title)+'</span>')+'</div><h3 class="week-dish-title">'+title+'</h3><div class="week-servings-row"><span>Portionen:</span><div class="week-serving-control"><button type="button" data-serving-change="-1" aria-label="Eine Portion weniger">−</button><input class="week-servings" data-date="'+day.iso+'" type="number" min="1" max="30" value="'+servings+'" aria-label="Portionen für '+day.name+'"><button type="button" data-serving-change="1" aria-label="Eine Portion mehr">+</button></div></div>'+recipeButton+'<div class="week-edit-controls"><label>Gericht suchen<input class="week-dish-search" data-date="'+day.iso+'" type="search" placeholder="z. B. Spaghetti …" aria-label="Gericht für '+day.name+' suchen" autocomplete="off"></label><div class="week-dish-search-results" data-date="'+day.iso+'" aria-live="polite"><p class="week-search-hint">Tippe einen Gerichtenamen ein.</p></div><label>Oder Gericht aus der Liste wählen<select class="week-dish-select" data-date="'+day.iso+'">'+options+'</select></label></div><div class="week-ingredients" id="week-ingredients-'+day.iso+'">'+ingredientMarkup+'</div></article>';
+    return '<article class="week-day"><div class="week-day-heading"><div class="week-day-heading-copy"><strong>'+day.name+'</strong><span>'+format(day.date)+'</span></div><button type="button" class="week-day-swap" data-swap-day="'+day.iso+'" aria-label="Gericht für '+day.name+' zufällig wechseln" title="Anderes Gericht zufällig auswählen">⇄</button></div><div class="week-dish-visual" aria-hidden="true">'+(selectedDish?.image?'<img src="'+escapeHtml(selectedDish.image)+'" alt="'+escapeHtml(selectedDish.title)+'" loading="lazy">':'<span>'+getDishVisual(selectedDish?.title)+'</span>')+'</div><h3 class="week-dish-title">'+title+'</h3><div class="week-servings-row"><span>Portionen:</span><div class="week-serving-control"><button type="button" data-serving-change="-1" aria-label="Eine Portion weniger">−</button><input class="week-servings" data-date="'+day.iso+'" type="number" min="1" max="30" value="'+servings+'" aria-label="Portionen für '+day.name+'"><button type="button" data-serving-change="1" aria-label="Eine Portion mehr">+</button></div></div>'+recipeButton+'<div class="week-edit-controls"><label>Gericht suchen<input class="week-dish-search" data-date="'+day.iso+'" type="search" placeholder="z. B. Spaghetti …" aria-label="Gericht für '+day.name+' suchen" autocomplete="off"></label><div class="week-dish-search-results" data-date="'+day.iso+'" aria-live="polite"><p class="week-search-hint">Tippe einen Gerichtenamen ein.</p></div><label>Oder Gericht aus der Liste wählen<select class="week-dish-select" data-date="'+day.iso+'">'+options+'</select></label></div><div class="week-ingredients" id="week-ingredients-'+day.iso+'">'+ingredientMarkup+'</div></article>';
   }).join("");
   $("#week-help").textContent=currentFamilyId?"Wählt für jeden Tag ein Gericht. Passt die Portionen an und hakt Zutaten direkt ab. Änderungen werden erst nach Klick auf „Wochenplan speichern“ übernommen.":"Vorschau: Zum dauerhaften Speichern bitte anmelden.";
   $("#save-week-plan").disabled=!currentFamilyId;
@@ -457,6 +457,24 @@ function openRecipeForTitle(title,servings){
   if(dish)renderRecipeDialog(dish,servings);
 }
 $("#week-grid").addEventListener("click",event=>{
+  const swapButton=event.target.closest(".week-day-swap");
+  if(swapButton){
+    const dayIso=swapButton.dataset.swapDay;
+    const currentSelect=document.querySelector('.week-dish-select[data-date="'+dayIso+'"]');
+    const currentValue=currentSelect?.value||weekDraftSelections[dayIso]||"";
+    const usedValues=new Set([...document.querySelectorAll(".week-dish-select")].filter(select=>select.dataset.date!==dayIso&&select.value).map(select=>select.value));
+    const prepLimit=getWeeklyPrepLimit();
+    const candidates=uniqueWeekDishes(getWeekDishes()).filter(dish=>{
+      const value=getDishOptionValue(dish),prep=Number(dish.prep_minutes)||0;
+      return Array.isArray(dish.ingredients)&&dish.ingredients.length&&value!==currentValue&&!usedValues.has(value)&&(!prepLimit||prep<=prepLimit);
+    });
+    if(!candidates.length){$("#week-message").textContent="Für diesen Tag wurde kein anderes, noch nicht verwendetes Gericht innerhalb des Zeitprofils gefunden.";return;}
+    const dish=candidates[Math.floor(Math.random()*candidates.length)];
+    applyWeekDishSelection(dayIso,dish);
+    const day=getWeekDates().find(item=>item.iso===dayIso);
+    $("#week-message").textContent=(day?.name||"Das Gericht")+" wurde zufällig gewechselt. Die Einkaufsliste ist aktualisiert. Bitte Wochenplan speichern, um die Änderung dauerhaft zu übernehmen.";
+    return;
+  }
   const servingButton=event.target.closest("[data-serving-change]");
   if(servingButton){
     const input=servingButton.closest(".week-day")?.querySelector(".week-servings");
