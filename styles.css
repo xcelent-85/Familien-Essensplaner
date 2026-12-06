@@ -979,3 +979,6 @@ footer{display:flex;justify-content:space-between;border-top:1px solid var(--lin
 .offer-source-link{display:inline-block;color:var(--green);font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .offer-source-link:hover{color:var(--green-dark)}
 @media(max-width:520px){.offer-price-stack,.shopping-item-price-stack{min-width:0}.offer-card-price,.shopping-item-price-stack small{font-size:9px}.offer-detail-row{align-items:flex-start}}
+
+/* Alpha 0.4.8: Tagesgericht mit einem Klick zufällig austauschen. */
+.week-day-heading{display:flex;flex-direction:row;align-items:flex-start;justify-content:space-between;gap:8px}.week-day-heading-copy{display:grid;gap:3px;min-width:0}.week-day-swap{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;margin-top:-5px;border:1px solid var(--line);border-radius:9px;background:#f4f7f3;color:var(--green-dark);font:inherit;font-size:21px;line-height:1;cursor:pointer;transition:background .15s ease,transform .15s ease}.week-day-swap:hover{background:#e8f0e8;transform:rotate(12deg)}.week-day-swap:focus-visible{outline:2px solid var(--green);outline-offset:2px}
