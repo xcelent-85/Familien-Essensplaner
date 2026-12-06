@@ -9,6 +9,7 @@ on:
       - alpha-0.4
       - alpha-0.4.7
       - alpha-0.4.8
+      - alpha-0.4.9
   workflow_dispatch:
 
 permissions:
@@ -65,6 +66,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: alpha-0.4.8
+          path: public/alpha-0.4
+
+      - name: Alpha 0.4.9 in separaten Unterordner auschecken
+        if: github.ref == 'refs/heads/alpha-0.4.9'
+        uses: actions/checkout@v4
+        with:
+          ref: alpha-0.4.9
           path: public/alpha-0.4
 
       - name: JavaScript-Syntax prüfen
