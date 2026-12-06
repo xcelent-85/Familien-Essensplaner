@@ -8,6 +8,7 @@ on:
       - alpha-0.3
       - alpha-0.4
       - alpha-0.4.7
+      - alpha-0.4.8
   workflow_dispatch:
 
 permissions:
@@ -50,6 +51,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: alpha-0.4.7
+          path: public/alpha-0.4
+
+      - name: Alpha 0.4.8 im bestehenden Vorschaupfad auschecken
+        if: github.ref == 'refs/heads/alpha-0.4.8'
+        uses: actions/checkout@v4
+        with:
+          ref: alpha-0.4.8
           path: public/alpha-0.4
 
       - name: JavaScript-Syntax prüfen
